@@ -156,6 +156,7 @@
   ('punit2', opp ~ ' Offense vs ' ~ team ~ ' Defense'),
   ('phealth', 'Depth & Unit Health'),
   ('pst', 'Special Teams'),
+  ('pplayers', 'Player Appendix'),
 ] %}
 <div class="navwrap">
 <nav role="tablist" aria-label="Report sections">
@@ -624,6 +625,48 @@
     </table>
   </div>
   {{ gloss(st_keys) }}
+</section>
+
+{#- ============================ Player appendix ============================ -#}
+{% macro player_table(table, abbr) %}
+<div class="scroll">
+  <div class="caption">{{ abbr }} · {{ table.title }}</div>
+  <table>
+    <thead>
+      <tr><th class="l">Player</th>
+        {% for key, label, kind, source in table.columns %}<th class="n">{{ label }}</th>{% endfor %}
+        <th class="n">vs position</th></tr>
+    </thead>
+    <tbody>
+      {% for row in table.rows %}
+      <tr>
+        <td class="l metric">{{ row.player }}
+          {%- if row.status %} {{ status_chip(row.status) }}{% endif -%}
+          {%- if row.elevated and not row.status %} <span class="chip even">elevated</span>{% endif -%}
+        </td>
+        {# row['values'], never row.values: the latter resolves to dict.values,
+           the method, and every figure silently renders as a dash. #}
+        {% for key, label, kind, source in table.columns %}
+        <td class="n">{{ fmtv(row['values'][key], kind) }}</td>
+        {% endfor %}
+        <td class="n">{% if row.percentile is not none and not missing(row.percentile) %}{{ fmtv(row.percentile, 'number') }}{% else %}–{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+<section class="page" id="pplayers" role="tabpanel" aria-labelledby="tab-pplayers" tabindex="0">
+  <h2>Player appendix</h2>
+  <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Efficiency is computed from the play rows; tackles, sacks and kicking are counting stats as published; Next Gen Stats figures appear only for players who met NGS's own qualifier. A dash means no source carries it, never zero. "vs position" is the percentile among qualified players at the position on the group's headline figure.</p>
+  {% for abbr in teams %}
+  <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
+  {% for table in players[abbr] %}
+  {{ player_table(table, abbr) }}
+  {% endfor %}
+  {% endfor %}
+  {{ gloss(player_keys) }}
 </section>
 
 {#- ============================ Sources ============================ -#}

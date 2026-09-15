@@ -24,12 +24,25 @@ from browns_report.metrics import adjusted as adjusted_mod
 from browns_report.metrics import blend
 from browns_report.metrics import depth as depth_mod
 from browns_report.metrics import injuries as injuries_mod
+from browns_report.metrics import players as players_mod
+from browns_report.metrics import select_cards
 from browns_report.metrics import unit_health
 from browns_report.metrics import drives as drives_mod
 from browns_report.metrics import profile, results, team, units
 from browns_report.metrics.plays import prepare
 
 ADJUSTED_UNITS = {"all": "is_scrimmage", "pass": "is_dropback", "run": "is_designed_run"}
+
+# Counting stats credited by the official scorer. The play columns this
+# report carries do not name every tackler, so these are taken as published
+# rather than half-derived.
+PUBLISHED_COLUMNS = (
+    "def_tackles_solo", "def_tackles_with_assist", "def_tackles_for_loss",
+    "def_sacks", "def_qb_hits", "def_interceptions", "def_pass_defended",
+    "def_fumbles_forced", "fg_made", "fg_att", "fg_long", "pat_made", "pat_att",
+    "pt_att", "pt_net_yards", "pt_inside_20", "receiving_tds", "rushing_tds",
+    "passing_tds", "passing_interceptions",
+)
 TREND_RATES = ("epa_per_play", "success_rate")
 
 
@@ -53,6 +66,13 @@ class TeamReportData:
     injuries: dict[str, list] = field(default_factory=dict)
     unit_health: dict[str, list] = field(default_factory=dict)
     health_window: dict[str, str] = field(default_factory=dict)
+    # Stage 5: the supporting players.
+    cards: dict[str, list] = field(default_factory=dict)
+    player_rates: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
+    player_pct: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
+    player_published: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
+    player_ngs: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
+    player_pfr: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
 
 
 def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:
@@ -138,4 +158,37 @@ def build(bundle) -> TeamReportData:
         data.injuries[club] = injuries_mod.for_team(merged, club)
         data.unit_health[club] = unit_health.build(shares, data.injuries[club],
                                                    bundle.base_rates)
+        data.cards[club] = select_cards.select(shares, listed_rows, data.injuries[club])
+
+    # -- supporting players --------------------------------------------------
+    # Rates are computed league-wide so a player can be ranked against his
+    # position, then the two clubs' rows are taken from that.
+    for role in players_mod.ROLE_ID:
+        totals = players_mod.game_totals(plays, role)
+        for label in ("season", "prior"):
+            league_ids = [gid for ids in windows[label].games.values() for gid in ids]
+            summed = players_mod.sum_games(totals, league_ids)
+            rates = players_mod.rates(summed, role)
+            if role == "receiving" and not rates.empty:
+                rates = players_mod.shares(rates)
+            data.player_pct[(role, label)] = players_mod.percentiles(
+                rates, list(players_mod.RATES[role]), role)
+            for club in bundle.teams:
+                club_rows = rates[rates["team"] == club] if not rates.empty else rates
+                data.player_rates[(club, role, label)] = club_rows
+
+    for label, season in (("season", current_season), ("prior", prior_season)):
+        for club in bundle.teams:
+            ids = windows[label].games.get(club, [])
+            published = players_mod.published_totals(
+                bundle.player_week, ids, PUBLISHED_COLUMNS)
+            data.player_published[(club, label)] = (
+                published[published["team"] == club] if not published.empty else published)
+            for kind, frame in bundle.pfr.items():
+                data.player_pfr[(club, kind, label)] = players_mod.pfr_advanced(
+                    frame[frame["team"] == club] if "team" in frame.columns else frame,
+                    ids, bundle.players)
+        for kind in ("passing", "rushing", "receiving"):
+            data.player_ngs[(kind, label)] = players_mod.next_gen(
+                bundle.ngs[kind], season=season)
     return data

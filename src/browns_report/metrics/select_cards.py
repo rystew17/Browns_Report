@@ -119,9 +119,13 @@ def _unit_cards(unit, wanted, shares, listed, injuries, share_by_player,
 def _specialists(listed, injuries, share_by_player, gsis_by_player) -> list[Card]:
     if listed is None or listed.empty:
         return []
+    # Slot codes arrive upper case from the depth chart ("PK", "P", "LS") and
+    # lower case elsewhere. Matching one spelling silently produced a card set
+    # with no kicker and no punter.
+    slots = listed["slot"].fillna("").str.lower()
     cards = []
     for slot in SPECIALIST_SLOTS:
-        rows = listed[(listed["slot"] == slot)].sort_values("rank")
+        rows = listed[slots == slot].sort_values("rank")
         for row in rows.itertuples():
             injury = injuries.get(match_key(row.player))
             if _out(injury):

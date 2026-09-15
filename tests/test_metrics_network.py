@@ -94,6 +94,38 @@ def test_traditional_yardage_matches_nflverse(corpus, season):
     assert int(((total - total_target).abs() > 0.5).sum()) <= len(theirs) * 0.01
 
 
+def test_player_totals_match_nflverse(corpus, season):
+    """Stage 5's gate: per-player atoms reproduce the published player stats.
+
+    Compared per player-game, which is the strictest form: a season total can
+    hide two errors that cancel.
+    """
+    from browns_report.metrics import players
+
+    published = corpus.read("player_stats_week", SEASON)
+    published = published[published["game_id"].isin(set(season["schedule"]["game_id"]))]
+    published = published.set_index(["game_id", "player_id"])
+
+    checks = {
+        "passing": [("attempts", "attempts"), ("completions", "completions"),
+                    ("pass_yards", "passing_yards")],
+        "rushing": [("carries", "carries"), ("rush_yards", "rushing_yards")],
+        "receiving": [("targets", "targets"), ("receptions", "receptions"),
+                      ("receiving_yards", "receiving_yards")],
+    }
+    report = {}
+    for role, pairs in checks.items():
+        ours = players.game_totals(season["plays"], role).set_index(["game_id", "player_id"])
+        for mine, theirs in pairs:
+            a = ours[mine].reindex(published.index).fillna(0).to_numpy(dtype=float)
+            b = published[theirs].fillna(0).to_numpy(dtype=float)
+            report[f"{role}.{mine}"] = int((np.abs(a - b) > 0.5).sum())
+    # A lateral credits yards differently; everything else must be exact.
+    limit = len(published) * 0.005
+    over = {k: v for k, v in report.items() if v > limit}
+    assert not over, f"{over} of {len(published)} player-games (limit {limit:.0f})"
+
+
 def test_scoring_is_zero_sum(season):
     window = profile.build_window(season["plays"], season["drives"], season["schedule"],
                                   profile.WindowSpec("season", SEASON))

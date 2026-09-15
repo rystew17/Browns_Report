@@ -111,6 +111,8 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                                      data.depth_moves.get(club), data.injuries.get(club))
                for club in teams},
         health_keys=["unit_health", "play_rate", "depth_movement", "depth_vs_usage"],
+        players={club: view.player_tables(data, club) for club in teams},
+        player_keys=["cards", "player_sources", "percentile"],
         play_rate=lambda status, practice: matchup_play_rate(bundle, status, practice),
         games_played={team: view.games_played(data.windows, team) for team in teams},
         glossary=view.glossary(),

@@ -180,7 +180,14 @@ Two corrections the first build forced:
   their units nothing. A player with no snaps in *either* season still
   carries no weight -- there is nothing to measure him with.
 
-Gotchas: in `snap_share`, special teams counts `st_snaps`, so requesting it as
+Gotchas: in a Jinja template, `row.values[key]` resolves to `dict.values`,
+the built-in method, not the `"values"` item -- every figure renders as a
+dash while the view layer underneath is correct. Write `row['values'][key]`,
+and assert against the rendered HTML rather than the view output, or the test
+passes on an empty page. Depth-chart slot codes arrive **upper case** (`PK`, `P`, `LS`) while
+the unit mapping spells them lower case -- compare case-insensitively or the
+card set silently loses its kicker and punter. In `snap_share`, special teams
+counts `st_snaps`, so requesting it as
 an extra column duplicated it and every later reference became a frame. A
 `{# comment #}` inside a `{% set %}` list is a Jinja syntax error. A literal
 `&amp;` in template text is escaped twice.
@@ -189,7 +196,31 @@ Network tests share one data directory per module (`settings` fixture) so the
 corpus downloads once; the offline-rebuild fixture has no snapshots by design,
 so the capture path is covered by a separate live-build test.
 
-Next: **Stage 5, supporting player cards.**
+**Stage 5 (supporting player cards): done 2026-09-15.** 191 offline tests,
+12 render network tests, and the gate: our per-player atoms reproduce
+nflverse's published `stats_player_week` figures per player-game (attempts,
+completions, passing yards, carries, rushing yards, targets, receptions,
+receiving yards), within a 0.5% allowance for laterals.
+
+* `metrics/players.py` -- passing, rushing and receiving atoms per player per
+  game, summed then divided; target and air-yards share and WOPR; percentiles
+  among players who cleared the role's qualifier (40 dropbacks, 25 carries,
+  15 targets). Sourced layers joined by id: NGS on `player_gsis_id`, PFR
+  through the crosswalk, published counting stats for tackles, sacks, passes
+  defensed and kicking (the play columns carried here do not name tacklers).
+* `metrics/select_cards.py` -- usage first (35% of unit snaps), the club's
+  chart fills the template (QB 1, RB 2, WR 4, TE 2, OL 5, DL 5, LB 3, CB 3,
+  S 2, K, P), players ruled out dropped and replacements marked elevated.
+* Report page **Player Appendix**: one table per position group per club,
+  with a "vs position" percentile on each group's headline figure. Cards also
+  carry into the unit pages.
+
+Coverage facts worth keeping: NGS publishes only players who met its own
+qualifier (32 passers league-wide in a week), and PFR's 2026 charting covered
+four clubs in week 1 -- neither Cleveland nor Tampa Bay. Those columns are
+dashes, never zeros.
+
+Next: **Stage 6, computed prose.**
 
 ## Verified source facts (do not re-litigate)
 

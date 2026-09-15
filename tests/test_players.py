@@ -118,6 +118,15 @@ def test_a_player_ruled_out_is_replaced_and_the_promotion_is_marked():
     assert cards["Backup RB"].elevated and cards["Backup RB"].reason == "depth chart"
 
 
+def test_specialists_are_found_whatever_case_the_slot_arrives_in():
+    """The depth chart spells slots "PK" and "P"; the mapping spells them
+    lower case. Matching one spelling left the card set with no kicker."""
+    listed = _listed([("Andre Szmyt", "ST", "PK", 1), ("Corey Bojorquez", "ST", "P", 1),
+                      ("Rex Sunahara", "ST", "LS", 1)])
+    cards = select_cards.select(_shares([]), listed, [])
+    assert [c.player for c in cards if c.unit == "ST"] == ["Andre Szmyt", "Corey Bojorquez"]
+
+
 def test_the_template_is_filled_and_specialists_are_included():
     shares = _shares([])
     listed = _listed(

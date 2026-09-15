@@ -14,6 +14,7 @@ from browns_report.config import Settings
 from browns_report.ingest.preview import build_bundle
 from browns_report.metrics import matchups, team_report
 from browns_report.report import format as fmt
+from browns_report.report import view
 from browns_report.report.render_html import render
 
 pytestmark = pytest.mark.network
@@ -180,6 +181,43 @@ def test_a_live_build_captures_injuries_and_they_reach_unit_health(settings):
     html = render(bundle, data, output_dir=settings.output_dir).read_text(encoding="utf-8")
     assert "Injury report" in html
     assert any(row.player in html for row in browns)
+
+
+def test_player_appendix(rendered):
+    bundle, data, html, _ = rendered
+    assert "Player Appendix" in html
+
+    cards = data.cards["CLE"]
+    counts = {}
+    for card in cards:
+        counts[card.unit] = counts.get(card.unit, 0) + 1
+    # About fifteen a side plus the specialists, and nobody ruled out.
+    assert 12 <= sum(counts[u] for u in ("QB", "RB", "WR", "TE", "OL")) <= 16
+    assert 12 <= sum(counts[u] for u in ("DL", "LB", "CB", "S")) <= 14
+    assert counts.get("ST", 0) >= 1
+    assert not [c for c in cards if c.status in ("Out", "Injured Reserve")]
+
+    # The figures must reach the *page*, not merely the view: `row.values` in
+    # Jinja resolves to dict.values, the method, and rendered every cell as a
+    # dash while the view underneath was correct.
+    tables = {t["key"]: t for t in view.player_tables(data, "CLE")}
+    quarterbacks = tables["QB"]["rows"]
+    assert quarterbacks and quarterbacks[0]["player"] in html
+    printed = 0
+    for key, _, kind, _ in tables["QB"]["columns"]:
+        value = quarterbacks[0]["values"][key]
+        if value is not None and not fmt.missing(value):
+            assert fmt.value(value, kind) in html, key
+            printed += 1
+    assert printed >= 5, "the quarterback table printed almost nothing"
+
+    appendix = html.split('id="pplayers"', 1)[1].split("</section>", 1)[0]
+    dashes = appendix.count(">–<")
+    assert dashes < appendix.count("<td") * 0.6, "most of the appendix is dashes"
+
+    # Sourced layers that cover only part of the league are absent, never zero.
+    visible = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.S)
+    assert not re.findall(r">\s*(nan|NaN|None)\s*<", visible)
 
 
 def test_every_source_is_listed(rendered):
