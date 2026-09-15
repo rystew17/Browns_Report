@@ -252,15 +252,21 @@ def build_bundle(
         # the start of the build falls seconds before the snapshots it just
         # took, and the bundle then silently ignores its own captures.
         built_at = datetime.now(timezone.utc)
-    cutoff = min(as_of or built_at, kickoff)
+    # Never later than the build itself: a cutoff in the future would let the
+    # final-score buffer pass for a game that is still being played.
+    cutoff = min(as_of or built_at, built_at, kickoff)
 
     schedule = boundaries.competitive_games(
         schedule_all[schedule_all["season"].isin(seasons)])
     finished = boundaries.finished_games(schedule, as_of=cutoff)
+    raw_pbp = corpus.read("pbp", seasons, columns=PBP_COLUMNS)
+    finished, waiting = boundaries.with_play_by_play(finished, raw_pbp["game_id"].unique())
+    if waiting:
+        warnings.append(f"finished but awaiting play-by-play, left out: {', '.join(waiting)}")
     finished_ids = set(finished["game_id"])
 
-    pbp = boundaries.competitive_plays(
-        corpus.read("pbp", seasons, columns=PBP_COLUMNS), finished_ids)
+    pbp = boundaries.competitive_plays(raw_pbp, finished_ids)
+    del raw_pbp
     snaps = boundaries.competitive_snaps(corpus.read("snap_counts", seasons), finished_ids)
     team_week = _filter_season_type(corpus.read("team_stats_week", seasons))
     player_week = _filter_season_type(corpus.read("player_stats_week", seasons))

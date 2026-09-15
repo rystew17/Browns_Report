@@ -175,6 +175,13 @@ def test_live_game_counts_once_the_buffer_has_passed():
     assert ids == {"2026_01_CLE_JAX", "2026_01_LIVE"}
 
 
+def test_a_scored_game_without_play_by_play_is_held_back():
+    finished = pd.DataFrame({"game_id": ["a", "b", "c"]})
+    kept, waiting = b.with_play_by_play(finished, ["a", "c", "zzz"])
+    assert list(kept["game_id"]) == ["a", "c"]
+    assert waiting == ["b"]
+
+
 def test_competitive_plays_and_snaps():
     pbp = pd.DataFrame({"game_id": ["a", "a", "b", "c"],
                         "season_type": ["REG", "REG", "POST", "PRE"]})

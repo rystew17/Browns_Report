@@ -70,6 +70,20 @@ def finished_games(schedule: pd.DataFrame, *, as_of: datetime) -> pd.DataFrame:
     return games[scored & over.astype(bool)].copy()
 
 
+def with_play_by_play(finished: pd.DataFrame, pbp_game_ids) -> tuple[pd.DataFrame, list[str]]:
+    """Keep only finished games that nflverse has published play-by-play for.
+
+    The schedule posts a final score minutes after a game; play-by-play
+    follows on nflverse's nightly run. A game in the gap would count in a
+    team's record while contributing nothing to its EPA, so the two would
+    silently describe different sets of games. Returns the kept games and the
+    ids still waiting, for a warning.
+    """
+    present = set(pbp_game_ids)
+    waiting = sorted(set(finished["game_id"]) - present)
+    return finished[finished["game_id"].isin(present)].copy(), waiting
+
+
 def competitive_plays(pbp: pd.DataFrame, finished_game_ids) -> pd.DataFrame:
     keep = pbp["season_type"].isin(COMPETITIVE_SEASON_TYPES) & pbp["game_id"].isin(
         set(finished_game_ids))

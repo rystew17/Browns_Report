@@ -64,7 +64,27 @@ network tests, all passing.
 Gate met: two W2 bundles with the same cutoff fingerprint identically
 (network test), and a live CLI build reads its own fresh snapshots.
 
-Next: **Stage 2, team and unit metrics.**
+**Stage 2 (team and unit metrics): done 2026-09-15.** 78 offline tests; the
+Stage 2 network checks run on the full 2025 season and the live W2 bundle.
+
+* `metrics/plays.py` -- every play classified once (scrimmage, dropback,
+  designed run, pass attempt, explosive, stuff, neutral, havoc, air bucket,
+  run lane, tempo gap). All metrics read these flags.
+* `metrics/team.py` -- per-game atoms per team and side, then rates. **Sum
+  atoms, then divide; never average rates.**
+* `metrics/drives.py`, `special_teams.py`, `coaching.py`, `results.py`
+  (Pythagorean, exponent 2.37), `adjusted.py` (ridge, alpha 250 -- a tuning
+  constant to measure in Stage 7), `units.py` (9-cell pass grid, 7 run lanes,
+  additive matchup expectation).
+* `metrics/profile.py` -- windows, league rows from summed totals, ranks
+  1..N with directions in `DIRECTIONS` (None = neutral, ranked high-first).
+* `metrics/team_report.py` -- `build(bundle)`: windows season / last3 /
+  last5 (within season) / prior, records, adjusted EPA by unit, schedule
+  strength, trend series, pass grids and run lanes for both teams.
+* `metrics/published.py` -- nflverse's own totals, recomputed to prove we
+  read play-by-play the way they do.
+
+Next: **Stage 3, the team-first render.**
 
 ## Verified source facts (do not re-litigate)
 
@@ -97,6 +117,32 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
   read only nflverse's copies.
 * Browns 2026: W1 lost at JAX 10-34; W2 at TB Sept 20 (TB -8.5, total 40.5);
   W4 is Thursday Oct 1; bye in W11.
+
+## Verified play-by-play facts (2025, all 570 team-games)
+
+* nflverse `passing_epa` = sum `qb_epa` where `pass_attempt` or `sack`,
+  two-point tries included (568/570; the 2 misses are a reversed sack logged
+  as `no_play` and a pass after a blocked FG). `rushing_epa` = sum `epa` where
+  `rush_attempt`, two-point tries and kneels included (exact). Attempts,
+  completions, carries, rushing yards exclude two-point tries (exact). First
+  downs use `first_down_pass` / `first_down_rush`. `pt_att` excludes blocked
+  punts.
+* `rush == 1` excludes scrambles; scrambles are `pass == 1`. Kneels carry
+  neither flag.
+* Kickoffs: `posteam` is the **receiving** team. Punts: `posteam` punts.
+* `fg_prob` is make probability (2025 league: 976 makes vs 937.7 expected).
+* **Special-teams EPA has a nonzero league baseline** (2026 W1: +0.278 per
+  kickoff to the receiver, n=171; +0.257 per field goal to the kicker). Raw
+  phase EPA rewards volume -- CLE ranked #4 in W1 largely by receiving seven
+  kickoffs in a 10-34 loss. Rank and show `st_oa_per_game` (each phase over
+  league average per attempt), not raw `st_epa_per_game`.
+* The extra point after a defensive/return TD gets its own `fixed_drive`
+  under the scoring team; a drive must contain a down-and-distance play.
+  After that fix, final score minus offensive drive points is always a sum of
+  safeties and non-offensive TDs.
+* Schedule scores post before nflverse publishes play-by-play; the bundle
+  holds such games back with a warning so records and EPA cover the same games.
+* A bundle's cutoff is never later than build time.
 
 ## Design decisions worth not re-deriving
 

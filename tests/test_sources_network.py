@@ -183,7 +183,10 @@ def test_w2_bundle_is_reproducible(tmp_path_factory):
     settings = Settings(gcp_project="", bq_dataset="test", bq_location="US",
                         bq_max_bytes_billed=1, raw_archive_dir=root / "raw",
                         output_dir=root / "out", data_dir=root)
-    as_of = datetime(2026, 9, 15, 12, tzinfo=timezone.utc)
+    # Monday morning after Week 1: every Sunday game final, Monday night's not
+    # yet played. A cutoff in the past keeps the test deterministic whenever
+    # it runs.
+    as_of = datetime(2026, 9, 14, 12, tzinfo=timezone.utc)
     first = build_bundle(settings, on=date(2026, 9, 14), as_of=as_of, live=False)
     second = build_bundle(settings, on=date(2026, 9, 14), as_of=as_of, live=False)
 

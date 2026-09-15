@@ -1,0 +1,96 @@
+"""Everything the team-first pages show, computed from one ReportBundle.
+
+This is the last computing step before rendering. It reads only the bundle
+and returns plain data: no fetching, no formatting.
+
+Windows:
+
+* `season` -- the season in progress, every finished game
+* `last3`, `last5` -- each team's most recent games *within* the season, so a
+  window never mixes two rosters; early in a season they hold fewer games,
+  and the page shows how many
+* `prior` -- the previous season, which is the context that matters most in
+  September
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import pandas as pd
+
+from browns_report.metrics import adjusted as adjusted_mod
+from browns_report.metrics import drives as drives_mod
+from browns_report.metrics import profile, results, team, units
+from browns_report.metrics.plays import prepare
+
+ADJUSTED_UNITS = {"all": "is_scrimmage", "pass": "is_dropback", "run": "is_designed_run"}
+TREND_RATES = ("epa_per_play", "success_rate")
+
+
+@dataclass
+class TeamReportData:
+    teams: tuple[str, str]
+    seasons: tuple[int, int]
+    windows: dict[str, profile.WindowProfile]
+    records: dict[str, results.Record]
+    prior_records: dict[str, results.Record]
+    adjusted: dict[str, pd.DataFrame]            # "season:pass", "prior:all", ...
+    schedule_strength: dict[str, pd.DataFrame]   # "season", "prior"
+    series: dict[str, dict[str, pd.DataFrame]] = field(default_factory=dict)
+    pass_grids: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
+    run_lanes: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
+
+
+def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:
+    rows = games[games["season"] == season]
+    return {team_: results.record(group) for team_, group in rows.groupby("team", sort=True)}
+
+
+def build(bundle) -> TeamReportData:
+    current_season, prior_season = bundle.seasons[1], bundle.seasons[0]
+    plays = prepare(bundle.pbp)
+    drive_rows = drives_mod.drive_table(plays)
+    finished = bundle.finished_games
+
+    specs = (
+        profile.WindowSpec("season", current_season),
+        profile.WindowSpec("last3", current_season, 3),
+        profile.WindowSpec("last5", current_season, 5),
+        profile.WindowSpec("prior", prior_season),
+    )
+    windows = {spec.label: profile.build_window(plays, drive_rows, finished, spec)
+               for spec in specs}
+
+    games = results.team_games(finished)
+    adjusted: dict[str, pd.DataFrame] = {}
+    strength: dict[str, pd.DataFrame] = {}
+    for label, season in (("season", current_season), ("prior", prior_season)):
+        season_plays = plays[plays["season"] == season]
+        for unit, mask in ADJUSTED_UNITS.items():
+            adjusted[f"{label}:{unit}"] = adjusted_mod.adjusted_epa(season_plays, mask=mask)
+        strength[label] = adjusted_mod.strength_of_schedule(
+            games[games["season"] == season], adjusted[f"{label}:all"])
+
+    data = TeamReportData(
+        teams=bundle.teams, seasons=bundle.seasons, windows=windows,
+        records=_records(games, current_season),
+        prior_records=_records(games, prior_season),
+        adjusted=adjusted, schedule_strength=strength,
+    )
+
+    for label, season in (("season", current_season), ("prior", prior_season)):
+        season_plays = plays[plays["season"] == season]
+        totals = {side: team.game_totals(season_plays, side) for side in team.SIDES}
+        for club in bundle.teams:
+            ids = windows[label].games.get(club, [])
+            for side in team.SIDES:
+                side_totals = totals[side][totals[side]["team"] == club]
+                for rate in TREND_RATES:
+                    data.series.setdefault(club, {})[f"{label}:{side}:{rate}"] = \
+                        profile.weekly_series(side_totals, ids, rate=rate)
+                data.pass_grids[(club, side, label)] = units.pass_grid(
+                    plays, team=club, side=side, game_ids=ids)
+                data.run_lanes[(club, side, label)] = units.run_lanes(
+                    plays, team=club, side=side, game_ids=ids)
+    return data
