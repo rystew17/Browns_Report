@@ -71,6 +71,30 @@ def test_league_offense_equals_league_defense(season):
     assert "st_oa_per_game" in window.ranks["special_teams"]
 
 
+def test_traditional_yardage_matches_nflverse(corpus, season):
+    """Rushing yards and net passing yards against the published team totals."""
+    from browns_report.metrics import team
+
+    ours = team.game_totals(season["plays"], "offense").set_index(["game_id", "team"])
+    theirs = corpus.read("team_stats_week", SEASON).set_index(["game_id", "team"])
+    rush = ours["rush_yards"].reindex(theirs.index).fillna(0)
+    net_pass = ours["net_pass_yards"].reindex(theirs.index).fillna(0)
+    rush_miss = int(((rush - theirs["rushing_yards"]).abs() > 0.5).sum())
+    pass_miss = int(((net_pass - (theirs["passing_yards"] - theirs["sack_yards_lost"])).abs() > 0.5).sum())
+    # Laterals after a catch credit the passer differently; allow 1% of team-games.
+    assert rush_miss <= len(theirs) * 0.01, rush_miss
+    assert pass_miss <= len(theirs) * 0.01, pass_miss
+
+
+def test_scoring_is_zero_sum(season):
+    window = profile.build_window(season["plays"], season["drives"], season["schedule"],
+                                  profile.WindowSpec("season", SEASON))
+    league = window.league["scoring"]
+    assert league["points_per_game"] == pytest.approx(league["points_allowed_per_game"])
+    assert window.offense["turnover_margin_per_game"].sum() == pytest.approx(0.0, abs=1e-9) or \
+        abs((window.offense["turnover_margin_per_game"] * window.offense["games"]).sum()) < 1e-6
+
+
 def test_drive_points_reconcile_with_final_scores(season):
     games = results.team_games(season["schedule"]).set_index(["game_id", "team"])
     by_drive = season["drives"].groupby(["game_id", "team"])["points"].sum()

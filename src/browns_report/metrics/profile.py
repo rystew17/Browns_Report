@@ -56,6 +56,16 @@ DIRECTIONS: dict[str, bool | None] = {
     "neutral_seconds_per_play": None,
     "penalties_per_game": False, "penalty_yards_per_game": False,
     "fourth_down_go_rate": None, "short_fourth_down_go_rate": None,
+    # traditional team stats
+    "total_yards_per_game": True, "yards_per_play": True, "pass_yards_per_game": True,
+    "rush_yards_per_game": True, "first_downs_per_game": True,
+    "offensive_plays_per_game": None, "yards_per_attempt": True, "yards_per_carry": True,
+    "sacks_per_game": False, "giveaways_per_game": False,
+    "turnover_margin_per_game": True, "time_of_possession_per_game": None,
+    "red_zone_trips_per_game": True,
+    "points_per_game": True, "points_allowed_per_game": False,
+    "point_differential_per_game": True,
+    "epa_per_game": True, "dropbacks_per_game": None, "designed_runs_per_game": None,
 }
 
 
@@ -76,8 +86,13 @@ class WindowProfile:
     drives_defense: pd.DataFrame
     special_teams: pd.DataFrame
     coaching: pd.DataFrame | None = None
+    scoring: pd.DataFrame | None = None
     league: dict[str, pd.Series] = field(default_factory=dict)
     ranks: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # Weighted windows only (metrics.blend): each team's prior-season share,
+    # and the share used for the league row.
+    prior_share: dict[str, float] = field(default_factory=dict)
+    league_prior_share: float | None = None
 
 
 def games_by_team(schedule_games: pd.DataFrame, *, season: int,
@@ -138,25 +153,36 @@ def build_window(plays: pd.DataFrame, drives: pd.DataFrame, schedule_games: pd.D
         empty = pd.DataFrame()
         return WindowProfile(spec=spec, games={}, offense=empty, defense=empty,
                              drives_offense=empty, drives_defense=empty,
-                             special_teams=empty, coaching=empty)
+                             special_teams=empty, coaching=empty, scoring=empty)
     season_plays = plays[plays["season"] == spec.season]
     season_drives = drives[drives["game_id"].isin(set(season_plays["game_id"]))]
 
     profile = WindowProfile(spec=spec, games=games, offense=None, defense=None,
                             drives_offense=None, drives_defense=None, special_teams=None)
+    summed_sides = {}
     for side in team_mod.SIDES:
         totals = team_mod.game_totals(season_plays, side)
-        rates = team_mod.rates(sum_window(totals, games)).set_index("team")
-        league = team_mod.rates(league_row(totals, games)).iloc[0]
-        setattr(profile, side, rates)
-        profile.league[side] = league
-        profile.ranks[side] = rank_frame(rates, side=side)
+        summed_sides[side] = sum_window(totals, games)
+        setattr(profile, side, team_mod.rates(summed_sides[side]).set_index("team"))
+        profile.league[side] = team_mod.rates(league_row(totals, games)).iloc[0]
 
         d_totals = drives_mod.game_totals(season_drives, side)
         d_rates = drives_mod.rates(sum_window(d_totals, games)).set_index("team")
         setattr(profile, f"drives_{side}", d_rates)
         profile.league[f"drives_{side}"] = drives_mod.rates(league_row(d_totals, games)).iloc[0]
         profile.ranks[f"drives_{side}"] = rank_frame(d_rates, side=side)
+
+    # Turnover margin needs both sides: a team's takeaways are the giveaways
+    # recorded against its defense. Across the league it is zero by definition.
+    offense_sum = summed_sides["offense"].set_index("team")
+    defense_sum = summed_sides["defense"].set_index("team")
+    takeaways = defense_sum["giveaways"].reindex(offense_sum.index).fillna(0.0)
+    played = offense_sum["games"].where(offense_sum["games"] > 0)
+    profile.offense["turnover_margin_per_game"] = (
+        (takeaways - offense_sum["giveaways"]) / played).reindex(profile.offense.index)
+    profile.league["offense"]["turnover_margin_per_game"] = 0.0
+    for side in team_mod.SIDES:
+        profile.ranks[side] = rank_frame(getattr(profile, side), side=side)
 
     st_totals = st_mod.game_totals(season_plays)
     st_summed = sum_window(st_totals, games)
@@ -170,6 +196,27 @@ def build_window(plays: pd.DataFrame, drives: pd.DataFrame, schedule_games: pd.D
     profile.coaching = coaching_mod.rates(sum_window(c_totals, games)).set_index("team")
     profile.league["coaching"] = coaching_mod.rates(league_row(c_totals, games)).iloc[0]
     profile.ranks["coaching"] = rank_frame(profile.coaching, side="special_teams")
+
+    # Scoring from final scores, over the same games.
+    results_rows = team_games(schedule_games[schedule_games["season"] == spec.season])
+    selection = pd.DataFrame([(team, gid) for team, ids in games.items() for gid in ids],
+                             columns=["team", "game_id"])
+    chosen = results_rows.merge(selection, on=["team", "game_id"], how="inner")
+    points = chosen.groupby("team", sort=True)[["points_for", "points_against"]].sum()
+    games_played = pd.Series({team: len(ids) for team, ids in games.items()}).reindex(points.index)
+    profile.scoring = pd.DataFrame({
+        "points_per_game": points["points_for"] / games_played,
+        "points_allowed_per_game": points["points_against"] / games_played,
+        "point_differential_per_game": (points["points_for"] - points["points_against"]) / games_played,
+        "games": games_played,
+    })
+    profile.scoring.index.name = "team"
+    total_games = float(games_played.sum())
+    league_ppg = float(points["points_for"].sum()) / total_games if total_games else np.nan
+    profile.league["scoring"] = pd.Series({
+        "points_per_game": league_ppg, "points_allowed_per_game": league_ppg,
+        "point_differential_per_game": 0.0})
+    profile.ranks["scoring"] = rank_frame(profile.scoring, side="special_teams")
     return profile
 
 

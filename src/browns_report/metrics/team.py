@@ -67,6 +67,15 @@ TOTALS: dict[str, tuple[tuple[str, ...], str | None]] = {
     "two_minute_epa": (("is_two_minute",), "epa"),
     "pace_seconds": (("has_pace",), "seconds_since_prev_snap"),
     "pace_snaps": (("has_pace",), None),
+    # Traditional team stats.
+    "offensive_plays": (("is_offensive_play",), None),
+    "total_yards": (("is_offensive_play",), "yards_gained"),
+    "net_pass_yards": (("is_pass_play",), "yards_gained"),
+    "gross_pass_yards": (("is_completion",), "yards_gained"),
+    "carries": (("is_carry",), None),
+    "rush_yards": (("is_carry",), "yards_gained"),
+    "first_downs": (("has_first_down",), "first_down_count"),
+    "giveaways": (("has_giveaway",), "giveaway_count"),
 }
 
 # rate -> (numerator total, denominator total)
@@ -98,6 +107,24 @@ RATES: dict[str, tuple[str, str]] = {
     "one_score_epa_per_play": ("one_score_epa", "one_score_plays"),
     "two_minute_epa_per_play": ("two_minute_epa", "two_minute_plays"),
     "neutral_seconds_per_play": ("pace_seconds", "pace_snaps"),
+    # Traditional team stats. Per-game rates divide by the window's games, so
+    # they need a summed frame (one game's totals alone have no `games`).
+    "total_yards_per_game": ("total_yards", "games"),
+    "pass_yards_per_game": ("net_pass_yards", "games"),
+    "rush_yards_per_game": ("rush_yards", "games"),
+    "first_downs_per_game": ("first_downs", "games"),
+    "offensive_plays_per_game": ("offensive_plays", "games"),
+    "sacks_per_game": ("sacks", "games"),
+    "giveaways_per_game": ("giveaways", "games"),
+    "yards_per_play": ("total_yards", "offensive_plays"),
+    "yards_per_attempt": ("gross_pass_yards", "pass_attempts"),
+    "yards_per_carry": ("rush_yards", "carries"),
+    # EPA per game says the same thing as EPA per play in a unit anyone can
+    # read: points added per game against an average opponent.
+    "epa_per_game": ("epa", "games"),
+    # Per-game volumes, used to convert an EPA gap into points per game.
+    "dropbacks_per_game": ("dropbacks", "games"),
+    "designed_runs_per_game": ("designed_runs", "games"),
 }
 
 
@@ -136,10 +163,20 @@ def rates(summed: pd.DataFrame) -> pd.DataFrame:
     keep = [c for c in ("team", "side", "games") if c in frame.columns]
     out = frame[keep].copy()
     for rate, (numerator, denominator) in RATES.items():
+        if denominator not in frame.columns:
+            out[rate] = np.nan
+            continue
         den = frame[denominator].to_numpy(dtype=float)
         num = frame[numerator].to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             out[rate] = np.where(den > 0, num / np.where(den > 0, den, 1), np.nan)
-    for sample in ("plays", "dropbacks", "designed_runs", "pass_attempts"):
-        out[sample] = frame[sample].to_numpy()
+    # Sample sizes travel with the rates: they are what `metrics.shrink` needs
+    # to know how much evidence each rate rests on.
+    for sample in ("plays", "dropbacks", "designed_runs", "pass_attempts", "carries",
+                   "offensive_plays", "air_yards_n", "cpoe_n", "third_down_attempts",
+                   "fourth_down_attempts", "early_neutral_pass_oe_n", "pace_snaps",
+                   "fumbles", "two_minute_plays", "leading_plays", "trailing_plays",
+                   "one_score_plays"):
+        if sample in frame.columns:
+            out[sample] = frame[sample].to_numpy()
     return out

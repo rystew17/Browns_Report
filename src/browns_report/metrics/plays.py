@@ -67,6 +67,24 @@ def prepare(pbp: pd.DataFrame) -> pd.DataFrame:
     p["has_air_yards"] = p["is_pass_attempt"] & p["air_yards"].notna()
     p["has_cpoe"] = p["is_pass_attempt"] & p["cpoe"].notna()
 
+    # Traditional box-score counting, matching how the league keeps team
+    # totals: every pass attempt and sack is a passing play (sack yards count
+    # against net passing), every rush attempt -- scrambles and kneels
+    # included -- is a rushing play, and two-point tries count for neither.
+    # Plays wiped out by penalty gain no yards. `pass_attempt` is 1 on sacks
+    # in nflfastR, which is what makes these filters reproduce nflverse.
+    p["is_pass_play"] = _flag(p, "pass_attempt") & ~two_point
+    p["is_carry"] = _flag(p, "rush_attempt") & ~two_point
+    p["is_offensive_play"] = p["is_pass_play"] | p["is_carry"]
+    p["giveaway_count"] = np.where(
+        p["is_offensive_play"],
+        _flag(p, "interception").astype(float) + _flag(p, "fumble_lost").astype(float), 0.0)
+    p["has_giveaway"] = p["giveaway_count"] > 0
+    p["first_down_count"] = (_flag(p, "first_down_pass").astype(float)
+                             + _flag(p, "first_down_rush").astype(float)
+                             + _flag(p, "first_down_penalty").astype(float))
+    p["has_first_down"] = p["first_down_count"] > 0
+
     yards = p["yards_gained"].fillna(0)
     p["is_explosive_pass"] = p["is_dropback"] & (yards >= EXPLOSIVE_PASS_YARDS)
     p["is_explosive_run"] = p["is_designed_run"] & (yards >= EXPLOSIVE_RUN_YARDS)

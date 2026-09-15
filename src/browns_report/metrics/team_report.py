@@ -9,8 +9,9 @@ Windows:
 * `last3`, `last5` -- each team's most recent games *within* the season, so a
   window never mixes two rosters; early in a season they hold fewer games,
   and the page shows how many
-* `prior` -- the previous season, which is the context that matters most in
-  September
+* `prior` -- the previous season
+* `blend` -- the window the report leads with: mostly `season`, with `prior`
+  filling in while the season is young (see `metrics.blend`)
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from browns_report.metrics import adjusted as adjusted_mod
+from browns_report.metrics import blend
 from browns_report.metrics import drives as drives_mod
 from browns_report.metrics import profile, results, team, units
 from browns_report.metrics.plays import prepare
@@ -61,6 +63,8 @@ def build(bundle) -> TeamReportData:
     )
     windows = {spec.label: profile.build_window(plays, drive_rows, finished, spec)
                for spec in specs}
+    # The window the report leads with: mainly this season, some of last.
+    windows["blend"] = blend.blend_window(windows["season"], windows["prior"])
 
     games = results.team_games(finished)
     adjusted: dict[str, pd.DataFrame] = {}

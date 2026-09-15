@@ -126,6 +126,8 @@ def rates(summed: pd.DataFrame) -> pd.DataFrame:
     for phase in PHASES:
         out[f"{phase}_per_game"] = np.where(
             summed["games"] > 0, summed[phase] / summed["games"].where(summed["games"] > 0, 1), np.nan)
-    for count in ("fg_attempts", "fg_made", "xp_attempts", "punts", "st_epa", "fg_over_expected"):
-        out[count] = summed[count].to_numpy()
+    for count in ("fg_attempts", "fg_made", "xp_attempts", "punts", "punt_returns",
+                  "kick_returns", "kick_coverages", "st_epa", "fg_over_expected"):
+        if count in summed.columns:
+            out[count] = summed[count].to_numpy()
     return out

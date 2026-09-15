@@ -38,6 +38,8 @@ DEFAULTS = {
     "drive_inside20": 0.0, "posteam_score": 0.0, "posteam_score_post": 0.0,
     "game_seconds_remaining": 3000.0, "penalty": 0.0, "penalty_team": None,
     "penalty_yards": 0.0,
+    "first_down_pass": 0.0, "first_down_rush": 0.0, "first_down_penalty": 0.0,
+    "drive_time_of_possession": "2:30",
 }
 
 
@@ -311,6 +313,54 @@ def test_rolling_rate_sums_before_dividing():
     assert series["epa_per_play"].tolist() == [1.0, 0.0]
     # (1 + 0) / (1 + 3) = 0.25, not the mean of 1.0 and 0.0
     assert series["epa_per_play_rolling2"].tolist() == [1.0, 0.25]
+
+
+# ---------------------------------------------------------------------------
+# Traditional team stats
+# ---------------------------------------------------------------------------
+
+
+def test_traditional_team_stats_per_game():
+    p = plays(
+        # CLE: a 15-yard completion for a first down, a 7-yard sack (nflfastR
+        # marks sacks pass_attempt = 1), a 5-yard scramble.
+        {**PASS, "epa": 0.5, "complete_pass": 1.0, "yards_gained": 15.0, "first_down_pass": 1.0},
+        {**PASS, "sack": 1.0, "epa": -1.0, "yards_gained": -7.0},
+        {"pass": 1.0, "rush_attempt": 1.0, "qb_scramble": 1.0, "play_type": "run",
+         "epa": 0.2, "yards_gained": 5.0},
+        # JAX: a lost fumble on a 3-yard run, and an interception.
+        {**RUN, "posteam": "JAX", "defteam": "CLE", "epa": -2.0, "yards_gained": 3.0,
+         "fumble": 1.0, "fumble_lost": 1.0},
+        {**PASS, "posteam": "JAX", "defteam": "CLE", "epa": -3.0, "interception": 1.0},
+    )
+    schedule = _finished([("2026_01_CLE_JAX", "JAX", "CLE", 34, 10)])
+    window = profile.build_window(p, drives.drive_table(p), schedule,
+                                  profile.WindowSpec("season", 2026))
+    cle = window.offense.loc["CLE"]
+    assert cle["total_yards_per_game"] == pytest.approx(13)      # 15 - 7 + 5
+    assert cle["pass_yards_per_game"] == pytest.approx(8)        # net of the sack
+    assert cle["rush_yards_per_game"] == pytest.approx(5)
+    assert cle["yards_per_play"] == pytest.approx(13 / 3)
+    assert cle["yards_per_attempt"] == pytest.approx(15)         # sack not an attempt
+    assert cle["first_downs_per_game"] == pytest.approx(1)
+    assert cle["sacks_per_game"] == pytest.approx(1)
+    assert cle["giveaways_per_game"] == pytest.approx(0)
+    assert window.defense.loc["CLE", "giveaways_per_game"] == pytest.approx(2)  # takeaways
+    assert cle["turnover_margin_per_game"] == pytest.approx(2)
+    assert window.offense.loc["JAX", "turnover_margin_per_game"] == pytest.approx(-2)
+    assert window.league["offense"]["turnover_margin_per_game"] == 0.0
+
+    assert window.scoring.loc["CLE", "points_per_game"] == 10
+    assert window.scoring.loc["CLE", "points_allowed_per_game"] == 34
+    assert window.league["scoring"]["points_per_game"] == pytest.approx(22)
+    assert window.ranks["scoring"].loc["JAX", "points_allowed_per_game"] == 1
+    assert window.drives_offense.loc["CLE", "time_of_possession_per_game"] == pytest.approx(150)
+
+
+def test_clock_seconds():
+    assert drives.clock_seconds("2:31") == 151
+    assert math.isnan(drives.clock_seconds(None))
+    assert math.isnan(drives.clock_seconds("n/a"))
 
 
 # ---------------------------------------------------------------------------

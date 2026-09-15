@@ -65,5 +65,7 @@ def rates(summed: pd.DataFrame) -> pd.DataFrame:
         den = summed[denominator].to_numpy(dtype=float)
         num = summed[numerator].to_numpy(dtype=float)
         out[rate] = np.where(den > 0, num / np.where(den > 0, den, 1), np.nan)
-    out["fourth_decisions"] = summed["fourth_decisions"].to_numpy()
+    for sample in ("fourth_decisions", "short_fourth_decisions", "penalties"):
+        if sample in summed.columns:
+            out[sample] = summed[sample].to_numpy()
     return out

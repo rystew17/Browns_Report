@@ -1,0 +1,476 @@
+"""What the templates show, selected and labeled -- not computed.
+
+Everything here reads finished figures from `TeamReportData` and arranges
+them into rows: which metrics appear in which table, under which label, with
+which glossary entry. The glossary text is built from the constants the
+metrics use, so a definition cannot drift from the code that implements it.
+
+Every page leads with traditional team stats and their rankings; expected
+points and matchup expectations follow in their own "Advanced" section.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+import pandas as pd
+
+from browns_report.metrics import blend, coaching, plays, results, shrink
+from browns_report.metrics.profile import DIRECTIONS, WindowProfile
+
+WINDOW_LABELS = ("blend", "season", "prior")
+ADVANCED = "Advanced: EPA and expected"
+
+
+@dataclass(frozen=True)
+class Cell:
+    value: float | None
+    rank: int | None
+    teams: int
+
+
+@dataclass
+class Row:
+    label: str
+    glossary: str
+    kind: str
+    source: str
+    metric: str
+    direction: bool | None
+    cells: dict[tuple[str, str], Cell] = field(default_factory=dict)
+    league: dict[str, float | None] = field(default_factory=dict)
+
+
+def _number(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(number) else number
+
+
+def _frame(window: WindowProfile, source: str) -> pd.DataFrame | None:
+    return getattr(window, source, None)
+
+
+def _cell(window: WindowProfile, source: str, team: str, metric: str) -> Cell:
+    frame = _frame(window, source)
+    if frame is None or frame.empty or team not in frame.index or metric not in frame.columns:
+        return Cell(None, None, 0 if frame is None else len(frame))
+    ranks = window.ranks.get(source)
+    rank = None
+    if ranks is not None and metric in ranks.columns and team in ranks.index:
+        rank = _number(ranks.loc[team, metric])
+    return Cell(_number(frame.loc[team, metric]), None if rank is None else int(rank), len(frame))
+
+
+def _league(window: WindowProfile, source: str, metric: str) -> float | None:
+    row = window.league.get(source)
+    return None if row is None or metric not in row else _number(row[metric])
+
+
+# (source frame, metric, label, format kind)
+TEAM_STATS_GROUPS = (
+    ("Scoring", (
+        ("scoring", "points_per_game", "Points per game", "number"),
+        ("scoring", "points_allowed_per_game", "Points allowed per game", "number"),
+        ("scoring", "point_differential_per_game", "Point differential per game", "signed"),
+        ("offense", "turnover_margin_per_game", "Turnover margin per game", "signed"),
+        ("drives_offense", "time_of_possession_per_game", "Time of possession per game", "clock"),
+    )),
+    ("Total offense", (
+        ("offense", "total_yards_per_game", "Total yards per game", "number"),
+        ("offense", "yards_per_play", "Yards per play", "number2"),
+        ("offense", "pass_yards_per_game", "Net passing yards per game", "number"),
+        ("offense", "rush_yards_per_game", "Rushing yards per game", "number"),
+        ("offense", "first_downs_per_game", "First downs per game", "number"),
+        ("offense", "offensive_plays_per_game", "Plays per game", "number"),
+        ("offense", "completion_rate", "Completion rate", "pct"),
+        ("offense", "yards_per_attempt", "Yards per pass attempt", "number2"),
+        ("offense", "yards_per_carry", "Yards per carry", "number2"),
+        ("offense", "sacks_per_game", "Sacks allowed per game", "number"),
+        ("offense", "giveaways_per_game", "Giveaways per game", "number"),
+    )),
+    ("Total defense", (
+        ("defense", "total_yards_per_game", "Yards allowed per game", "number"),
+        ("defense", "yards_per_play", "Yards per play allowed", "number2"),
+        ("defense", "pass_yards_per_game", "Net passing yards allowed per game", "number"),
+        ("defense", "rush_yards_per_game", "Rushing yards allowed per game", "number"),
+        ("defense", "first_downs_per_game", "First downs allowed per game", "number"),
+        ("defense", "completion_rate", "Completion rate allowed", "pct"),
+        ("defense", "sacks_per_game", "Sacks per game", "number"),
+        ("defense", "giveaways_per_game", "Takeaways per game", "number"),
+    )),
+    ("Third down and red zone", (
+        ("offense", "third_down_rate", "Third-down conversion rate", "pct"),
+        ("defense", "third_down_rate", "Third-down rate allowed", "pct"),
+        ("offense", "fourth_down_rate", "Fourth-down conversion rate", "pct"),
+        ("drives_offense", "red_zone_trips_per_game", "Red-zone trips per game", "number"),
+        ("drives_offense", "red_zone_td_rate", "Red-zone touchdown rate", "pct"),
+        ("drives_defense", "red_zone_td_rate", "Red-zone touchdown rate allowed", "pct"),
+    )),
+    ("Discipline and kicking", (
+        ("coaching", "penalties_per_game", "Penalties per game", "number"),
+        ("coaching", "penalty_yards_per_game", "Penalty yards per game", "number"),
+        ("special_teams", "fg_rate", "Field-goal rate", "pct"),
+        ("special_teams", "xp_rate", "Extra-point rate", "pct"),
+        ("special_teams", "punt_inside20_rate", "Punts inside the 20", "pct"),
+    )),
+)
+
+ADVANCED_GROUPS = (
+    ("Offense efficiency", (
+        ("offense", "epa_per_game", "Points added per game (EPA)", "signed"),
+        ("offense", "epa_per_play", "EPA per play", "epa"),
+        ("offense", "success_rate", "Success rate", "pct"),
+        ("offense", "epa_per_dropback", "EPA per dropback", "epa"),
+        ("offense", "epa_per_designed_run", "EPA per designed run", "epa"),
+        ("offense", "explosive_pass_rate", "Explosive pass rate", "pct"),
+        ("offense", "explosive_run_rate", "Explosive run rate", "pct"),
+        ("offense", "sack_rate", "Sack rate", "pct"),
+        ("offense", "hit_or_sack_rate", "Hit-or-sack rate", "pct"),
+        ("offense", "interception_rate", "Interception rate", "pct"),
+        ("offense", "cpoe", "CPOE", "points"),
+        ("offense", "adot", "Average depth of target", "yards"),
+    )),
+    ("Offensive identity", (
+        ("offense", "dropback_rate", "Dropback rate", "pct"),
+        ("offense", "early_neutral_proe", "Early-down pass rate over expected", "points"),
+        ("offense", "neutral_seconds_per_play", "Neutral tempo", "seconds"),
+        ("coaching", "fourth_down_go_rate", "Fourth-down go rate", "pct"),
+        ("coaching", "short_fourth_down_go_rate", "Go rate on 4th and 2 or less", "pct"),
+    )),
+    ("Defense efficiency (allowed)", (
+        ("defense", "epa_per_game", "Points allowed per game above average (EPA)", "signed"),
+        ("defense", "epa_per_play", "EPA per play", "epa"),
+        ("defense", "success_rate", "Success rate", "pct"),
+        ("defense", "epa_per_dropback", "EPA per dropback", "epa"),
+        ("defense", "epa_per_designed_run", "EPA per designed run", "epa"),
+        ("defense", "sack_rate", "Sack rate", "pct"),
+        ("defense", "hit_or_sack_rate", "Hit-or-sack rate", "pct"),
+        ("defense", "havoc_rate", "Havoc rate", "pct"),
+        ("defense", "stuff_rate", "Stuff rate", "pct"),
+        ("defense", "explosive_pass_rate", "Explosive pass rate", "pct"),
+        ("defense", "interception_rate", "Interception rate", "pct"),
+    )),
+    ("Drives", (
+        ("drives_offense", "points_per_drive", "Points per drive", "number2"),
+        ("drives_offense", "touchdown_rate", "Touchdown rate", "pct"),
+        ("drives_offense", "three_and_out_rate", "Three-and-out rate", "pct"),
+        ("drives_offense", "turnover_rate", "Turnover rate", "pct"),
+        ("drives_offense", "start_own_yardline", "Average start (own yard line)", "yards"),
+        ("drives_defense", "points_per_drive", "Points per drive allowed", "number2"),
+        ("drives_defense", "three_and_out_rate", "Three-and-outs forced", "pct"),
+    )),
+    ("Situational EPA", (
+        ("offense", "two_minute_epa_per_play", "Two-minute EPA per play", "epa"),
+        ("offense", "leading_epa_per_play", "EPA per play when leading", "epa"),
+        ("offense", "trailing_epa_per_play", "EPA per play when trailing", "epa"),
+    )),
+    ("Special teams over average", (
+        ("special_teams", "st_oa_per_game", "Special teams over average, per game", "epa2"),
+    )),
+)
+
+PROFILE_SECTIONS = (("Team stats", TEAM_STATS_GROUPS), (ADVANCED, ADVANCED_GROUPS))
+
+KEY_STATS = (
+    ("scoring", "points_per_game", "Points per game", "number"),
+    ("scoring", "points_allowed_per_game", "Points allowed per game", "number"),
+    ("offense", "total_yards_per_game", "Total yards per game", "number"),
+    ("defense", "total_yards_per_game", "Yards allowed per game", "number"),
+    ("offense", "yards_per_play", "Yards per play", "number2"),
+    ("defense", "yards_per_play", "Yards per play allowed", "number2"),
+    ("offense", "third_down_rate", "Third-down conversion rate", "pct"),
+    ("defense", "third_down_rate", "Third-down rate allowed", "pct"),
+    ("drives_offense", "red_zone_td_rate", "Red-zone touchdown rate", "pct"),
+    ("drives_defense", "red_zone_td_rate", "Red-zone touchdown rate allowed", "pct"),
+    ("offense", "turnover_margin_per_game", "Turnover margin per game", "signed"),
+)
+
+SUMMARY_METRICS = (
+    ("scoring", "points_per_game", "Points per game", "number"),
+    ("scoring", "points_allowed_per_game", "Points allowed per game", "number"),
+    ("offense", "total_yards_per_game", "Total yards per game", "number"),
+    ("defense", "total_yards_per_game", "Yards allowed per game", "number"),
+    ("offense", "turnover_margin_per_game", "Turnover margin per game", "signed"),
+)
+
+SPECIAL_TEAMS_ROWS = (
+    ("special_teams", "st_oa_per_game", "Special teams over average, per game", "epa2"),
+    ("special_teams", "fg_rate", "Field-goal rate", "pct"),
+    ("special_teams", "xp_rate", "Extra-point rate", "pct"),
+    ("special_teams", "punt_inside20_rate", "Punts inside the 20", "pct"),
+)
+
+# Unit pages: the offense's figure beside the same figure for the defense.
+UNIT_STATS = ("stats", "Team stats", (
+    ("team", "total_yards_per_game", "Total yards per game", "number"),
+    ("team", "yards_per_play", "Yards per play", "number2"),
+    ("team", "pass_yards_per_game", "Net passing yards per game", "number"),
+    ("team", "rush_yards_per_game", "Rushing yards per game", "number"),
+    ("team", "first_downs_per_game", "First downs per game", "number"),
+    ("team", "completion_rate", "Completion rate", "pct"),
+    ("team", "yards_per_attempt", "Yards per pass attempt", "number2"),
+    ("team", "yards_per_carry", "Yards per carry", "number2"),
+    ("team", "third_down_rate", "Third-down conversion rate", "pct"),
+    ("drives", "red_zone_td_rate", "Red-zone touchdown rate", "pct"),
+    ("team", "sacks_per_game", "Sacks per game", "number"),
+    ("team", "giveaways_per_game", "Turnovers per game", "number"),
+))
+
+UNIT_SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str, str, str], ...]], ...] = (
+    ("pass", "Passing game", (
+        ("team", "epa_per_dropback", "EPA per dropback", "epa"),
+        ("team", "dropback_success_rate", "Dropback success rate", "pct"),
+        ("team", "explosive_pass_rate", "Explosive pass rate", "pct"),
+        ("team", "cpoe", "CPOE", "points"),
+        ("team", "adot", "Average depth of target", "yards"),
+        ("team", "interception_rate", "Interception rate", "pct"),
+    )),
+    ("protection", "Protection vs. pass rush", (
+        ("team", "sack_rate", "Sack rate", "pct"),
+        ("team", "hit_or_sack_rate", "Hit-or-sack rate", "pct"),
+    )),
+    ("run", "Running game", (
+        ("team", "epa_per_designed_run", "EPA per designed run", "epa"),
+        ("team", "run_success_rate", "Run success rate", "pct"),
+        ("team", "yards_per_designed_run", "Yards per designed run", "yards"),
+        ("team", "stuff_rate", "Stuff rate", "pct"),
+        ("team", "explosive_run_rate", "Explosive run rate", "pct"),
+    )),
+    ("situations", "Situations and drives", (
+        ("team", "two_minute_epa_per_play", "Two-minute EPA per play", "epa"),
+        ("drives", "points_per_drive", "Points per drive", "number2"),
+        ("drives", "three_and_out_rate", "Three-and-out rate", "pct"),
+    )),
+)
+
+
+def profile_rows(windows: dict[str, WindowProfile], teams: tuple[str, str],
+                 groups) -> list[tuple[str, list[Row]]]:
+    out = []
+    for group, specs in groups:
+        rows = []
+        for source, metric, label, kind in specs:
+            row = Row(label=label, glossary=metric, kind=kind, source=source, metric=metric,
+                      direction=DIRECTIONS.get(metric))
+            for window_label in WINDOW_LABELS:
+                window = windows[window_label]
+                row.league[window_label] = _league(window, source, metric)
+                for team in teams:
+                    row.cells[(window_label, team)] = _cell(window, source, team, metric)
+            rows.append(row)
+        out.append((group, rows))
+    return out
+
+
+def rows_for(windows, teams, specs) -> list[Row]:
+    return profile_rows(windows, teams, (("", specs),))[0][1]
+
+
+def profile_sections(windows: dict[str, WindowProfile], teams: tuple[str, str]):
+    return [(title, profile_rows(windows, teams, groups)) for title, groups in PROFILE_SECTIONS]
+
+
+@dataclass
+class UnitRow:
+    label: str
+    glossary: str
+    kind: str
+    metric: str
+    direction: bool | None
+    offense: dict[str, Cell] = field(default_factory=dict)   # window -> cell
+    defense: dict[str, Cell] = field(default_factory=dict)
+    league: dict[str, float | None] = field(default_factory=dict)
+
+
+def unit_rows(windows: dict[str, WindowProfile], offense_team: str, defense_team: str,
+              sections=UNIT_SECTIONS) -> list[tuple[str, str, list[UnitRow]]]:
+    out = []
+    for key, title, specs in sections:
+        rows = []
+        for unit, metric, label, kind in specs:
+            offense_source = "drives_offense" if unit == "drives" else "offense"
+            defense_source = "drives_defense" if unit == "drives" else "defense"
+            row = UnitRow(label=label, glossary=metric, kind=kind, metric=metric,
+                          direction=DIRECTIONS.get(metric))
+            for window_label in WINDOW_LABELS:
+                window = windows[window_label]
+                row.offense[window_label] = _cell(window, offense_source, offense_team, metric)
+                row.defense[window_label] = _cell(window, defense_source, defense_team, metric)
+                row.league[window_label] = _league(window, offense_source, metric)
+            rows.append(row)
+        out.append((key, title, rows))
+    return out
+
+
+def keys_for(*spec_lists: Iterable[tuple]) -> list[str]:
+    """Glossary keys for a page, in first-seen order, from row specs."""
+    seen: list[str] = []
+    for specs in spec_lists:
+        for spec in specs:
+            metric = spec[1]
+            if metric not in seen:
+                seen.append(metric)
+    return seen
+
+
+def grid_cell(frame: pd.DataFrame, depth: str, direction: str) -> dict[str, Any]:
+    """One cell of a pass grid as a plain dict, for the template.
+
+    Jinja cannot express pandas' boolean selection, and the template should
+    not be doing frame logic anyway.
+    """
+    rows = frame[(frame["depth"] == depth) & (frame["direction"] == direction)]
+    if rows.empty:
+        return {"attempts": 0, "completions": 0, "epa_per_attempt": None, "completion_rate": None}
+    return rows.iloc[0].to_dict()
+
+
+def games_played(windows: dict[str, WindowProfile], team: str) -> dict[str, int]:
+    return {label: len(windows[label].games.get(team, [])) for label in ("season", "prior")}
+
+
+def provenance_rows(bundle) -> list[dict[str, Any]]:
+    rows = []
+    for item in bundle.provenance():
+        kind = item.get("kind", "")
+        if kind == "corpus":
+            what = f"{item.get('dataset')}" + (f" {item['season']}" if item.get("season") else "")
+        elif kind.startswith("snapshot"):
+            what = f"{kind.split(':', 1)[1]} snapshot {item.get('snapshot', '')}"
+        else:
+            what = item.get("source", "")
+        rows.append({
+            "what": what, "url": item.get("url", ""), "fetched_at": item.get("fetched_at"),
+            "bytes": item.get("byte_count"), "sha256": item.get("sha256", ""),
+            "status": item.get("http_status"),
+        })
+    return sorted(rows, key=lambda r: (r["what"], r["url"]))
+
+
+def glossary() -> dict[str, str]:
+    """Definitions keyed by metric, quoting the constants that implement them."""
+    lo, hi = plays.NEUTRAL_WP
+    return {
+        "shrunk": f"Before anything else, each season's rate is pulled toward that season's league "
+                  f"average in proportion to its own sample: w x the team's rate + (1 - w) x league, "
+                  f"with w = n / (n + k) for that metric's attempts n and its stabilization constant k "
+                  f"({shrink.STABILIZERS['red_zone_td_rate'].k:g} red-zone trips, "
+                  f"{shrink.STABILIZERS['epa_per_dropback'].k:g} dropbacks, "
+                  f"{shrink.STABILIZERS['points_per_game'].k:g} games for per-game figures). The "
+                  f"constants are light on purpose: they stop two red-zone trips from ranking a team "
+                  f"last, not a genuine weakness from showing. The raw per-season columns are not "
+                  f"shrunk.",
+        "weighted": f"Mainly this season, supplemented by last: (1 - s) x this season's rate + s x last "
+                    f"season's, each season's rate computed from its own summed plays. s is "
+                    f"{blend.PRIOR_SHARE_AFTER_FIRST_GAME:.0%} after a team's first game and shrinks "
+                    f"evenly to zero by game {blend.PRIOR_FADE_GAMES}; before a team's first game it is "
+                    f"100%. A metric with no value this season (no red-zone trips yet) uses last "
+                    f"season's. League figures are weighted with the median games played. Totals, pass "
+                    f"grids and run lanes are never weighted. Each season's rate is shrunk by its "
+                    f"sample first -- see Shrunk.",
+        "points_per_game": "Points scored per game, from final scores.",
+        "points_allowed_per_game": "Points allowed per game, from final scores.",
+        "point_differential_per_game": "Points scored minus points allowed, per game.",
+        "turnover_margin_per_game": "Takeaways minus giveaways, per game. Giveaways are interceptions "
+                                    "thrown and fumbles lost on offensive plays; takeaways are the same "
+                                    "recorded against the team's defense.",
+        "time_of_possession_per_game": "Minutes and seconds of possession per game, summed from the "
+                                       "drive clocks nflfastR records.",
+        "total_yards_per_game": "Net passing yards plus rushing yards per game. Plays wiped out by "
+                                "penalty gain no yards; two-point tries are excluded.",
+        "yards_per_play": "Total yards per offensive play (pass attempts, sacks and rushes).",
+        "pass_yards_per_game": "Net passing yards per game: yards on completions minus yards lost "
+                               "on sacks.",
+        "rush_yards_per_game": "Rushing yards per game, scrambles and kneels included, as the league "
+                               "counts them.",
+        "first_downs_per_game": "First downs by pass, rush or penalty, per game.",
+        "offensive_plays_per_game": "Pass attempts, sacks and rushes per game.",
+        "yards_per_attempt": "Passing yards on completions per pass attempt (sacks excluded).",
+        "yards_per_carry": "Rushing yards per rush, scrambles and kneels included.",
+        "sacks_per_game": "Sacks per game: taken by an offense, made by a defense.",
+        "giveaways_per_game": "Interceptions thrown plus fumbles lost on offensive plays, per game. "
+                              "For a defense, the same forced: takeaways.",
+        "red_zone_trips_per_game": "Drives reaching the opponent's 20, per game.",
+        "epa_per_game": "Expected points added per game: the same measure as EPA per play, totalled "
+                        "over a game instead of divided by plays. An offense at +5 adds five points a "
+                        "game more than an average offense would against the same opponents; for a "
+                        "defense, positive means it allows that much more than average.",
+        "worth": "What a matchup gap is worth: the gap from league average times that unit's plays per "
+                 "game, in points per game. Rate matchups (third down, red zone) show the gap in "
+                 "percentage points instead, since a rate already reads plainly.",
+        "epa_per_play": "Expected points added per scrimmage play, from nflfastR's model. A scrimmage "
+                        "play is any pass or designed run with an EPA value, excluding two-point tries, "
+                        "kneels and spikes; plays wiped out by penalty count, carrying the penalty's cost.",
+        "success_rate": "Share of scrimmage plays with positive EPA.",
+        "epa_per_dropback": "EPA per dropback. Dropbacks include pass attempts, sacks and scrambles.",
+        "dropback_success_rate": "Share of dropbacks with positive EPA.",
+        "epa_per_designed_run": "EPA per designed run. Scrambles are dropbacks, not runs.",
+        "run_success_rate": "Share of designed runs with positive EPA.",
+        "yards_per_designed_run": "Yards gained per designed run.",
+        "explosive_pass_rate": f"Share of dropbacks gaining {plays.EXPLOSIVE_PASS_YARDS} yards or more.",
+        "explosive_run_rate": f"Share of designed runs gaining {plays.EXPLOSIVE_RUN_YARDS} yards or more.",
+        "stuff_rate": "Share of designed runs gaining zero yards or fewer.",
+        "sack_rate": "Sacks per dropback.",
+        "hit_or_sack_rate": "Dropbacks on which the quarterback was hit or sacked. The free play-by-play "
+                            "has no pressure charting, so this is the pressure measure available.",
+        "interception_rate": "Interceptions per pass attempt.",
+        "completion_rate": "Completions per pass attempt (sacks excluded).",
+        "cpoe": "Completion percentage over expected, in percentage points: how often passes were "
+                "completed compared with nflfastR's model of how hard each throw was.",
+        "adot": "Average depth of target: air yards per pass attempt.",
+        "dropback_rate": "Share of scrimmage plays that were dropbacks. Neutral: no good direction.",
+        "early_neutral_proe": f"Pass rate over expected on first and second down with win probability "
+                              f"between {lo:.0%} and {hi:.0%} and more than two minutes left in the half, "
+                              f"in percentage points. Positive means passing more than the situation "
+                              f"predicts.",
+        "neutral_seconds_per_play": f"Game-clock seconds between snaps on the same drive in neutral "
+                                    f"situations; gaps over {plays.MAX_PACE_GAP_SECONDS} seconds "
+                                    f"include a stoppage and are left out. Clock stoppages shorten "
+                                    f"gaps, so compare teams rather than reading real seconds.",
+        "havoc_rate": "Share of scrimmage plays with a tackle for loss, sack, interception, pass "
+                      "defensed or forced fumble.",
+        "points_per_drive": "Points scored on a drive: the change in the offense's score from its first "
+                            "play to its last, so a touchdown and extra point is 7 and a pick-six is 0.",
+        "touchdown_rate": "Share of drives ending in a touchdown.",
+        "three_and_out_rate": "Share of drives ending in a punt with no first down.",
+        "turnover_rate": "Share of drives ending in an interception or lost fumble.",
+        "start_own_yardline": "Average starting field position, as the offense's own yard line.",
+        "red_zone_td_rate": "Share of drives reaching the opponent's 20 that ended in a touchdown.",
+        "third_down_rate": "Third downs converted per third down played.",
+        "fourth_down_rate": "Fourth downs converted per fourth-down attempt.",
+        "two_minute_epa_per_play": "EPA per play with two minutes or less left in a half.",
+        "leading_epa_per_play": "EPA per play while ahead on the scoreboard.",
+        "trailing_epa_per_play": "EPA per play while behind on the scoreboard.",
+        "penalties_per_game": "Accepted penalties charged to the team, per game.",
+        "penalty_yards_per_game": "Yards from accepted penalties charged to the team, per game.",
+        "fourth_down_go_rate": "Share of fourth-down decisions (go, punt or field-goal try) that were "
+                               "a go. Decisions as made, not judged against a model.",
+        "short_fourth_down_go_rate": f"The same on fourth and {coaching.SHORT_YARDS} or fewer.",
+        "st_oa_per_game": "Special-teams EPA over league average, per game: each phase (field goals, "
+                          "extra points, punts, punt returns, kickoffs received and covered) minus the "
+                          "team's attempts times the league's EPA per attempt. Raw special-teams EPA "
+                          "has a nonzero league baseline and rewards volume; this does not.",
+        "fg_rate": "Field goals made per attempt.",
+        "xp_rate": "Extra points made per attempt.",
+        "punt_inside20_rate": "Punts downed or fair-caught inside the opponent's 20, per punt.",
+        "pythagorean": f"Expected win share from points scored (PF) and allowed (PA): "
+                       f"PF^{results.PYTHAGOREAN_EXPONENT} / (PF^{results.PYTHAGOREAN_EXPONENT} + "
+                       f"PA^{results.PYTHAGOREAN_EXPONENT}). Luck is actual wins minus expected.",
+        "rank": "Rank among all teams, 1 best. Top and bottom quarters are colored when the metric has "
+                "a good direction; neutral metrics rank highest-first and are never colored.",
+        "matchup": "Offense rate plus the rate the opposing defense allows, minus league average, all "
+                   "from the weighted figures. Expected rates are held between 0% and 100%. An edge is "
+                   "called only when the gap meets the metric's threshold.",
+        "pass_grid": f"Pass attempts by air-yard depth (short under {plays.AIR_BUCKET_EDGES[0]}, "
+                     f"intermediate under {plays.AIR_BUCKET_EDGES[1]}, deep beyond) and direction. Cells "
+                     f"with fewer than 5 attempts are not shaded.",
+        "run_lanes": "Designed runs by the lane nflfastR records: end, tackle or guard on either side, "
+                     "or up the middle.",
+    }

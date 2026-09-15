@@ -99,6 +99,31 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build(args: argparse.Namespace) -> int:
+    from browns_report.ingest.preview import build_bundle
+    from browns_report.metrics import team_report
+    from browns_report.report.render_html import render
+
+    settings = load_settings()
+    try:
+        bundle = build_bundle(
+            settings, on=_parse_date(args.date), game_id=args.game_id,
+            as_of=_parse_instant(args.as_of) if args.as_of else None,
+            live=False if args.no_live else None)
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    data = team_report.build(bundle)
+    path = render(bundle, data, output_dir=settings.output_dir)
+    g = bundle.game
+    print(f"{g.label} · week {g.week} · as of {bundle.as_of.isoformat()} · live={bundle.live}",
+          file=sys.stderr)
+    for warning in bundle.warnings:
+        print(f"  warning: {warning}", file=sys.stderr)
+    print(path)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # The Windows console defaults to cp1252, which prints "·" and "°" as
     # garbage. Everything this tool prints is UTF-8.
@@ -127,6 +152,14 @@ def main(argv: list[str] | None = None) -> int:
     bundle.add_argument("--no-live", action="store_true",
                         help="skip snapshots, ESPN summary and forecast")
     bundle.set_defaults(func=cmd_bundle)
+
+    build = sub.add_parser("build", help="build the report for the next game")
+    build.add_argument("--date", default="today")
+    build.add_argument("--game-id")
+    build.add_argument("--as-of", help="rebuild as of an instant, e.g. 2026-09-13T12:00-04:00")
+    build.add_argument("--no-live", action="store_true",
+                       help="skip snapshots, ESPN summary and forecast")
+    build.set_defaults(func=cmd_build)
 
     args = parser.parse_args(argv)
     return args.func(args)

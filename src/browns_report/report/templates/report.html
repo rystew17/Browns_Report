@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ game.away }} at {{ game.home }} · Week {{ game.week }} · Browns Report</title>
+<meta name="description" content="Team-first preview of {{ club_name(game.away) }} at {{ club_name(game.home) }}, week {{ game.week }} of {{ game.season }}.">
+<meta name="theme-color" content="#311d00">
+<style>
+  /* ------------------------------------------------------------------
+     Committed light theme, pinned so it never flips with the OS setting.
+     Neutrals carry a slight warm bias toward the Browns brown so they read
+     as chosen; orange is reserved for emphasis, never for good or bad.
+     ------------------------------------------------------------------ */
+  :root {
+    color-scheme: light;
+    --bg:#f6f4f1; --panel:#efebe6; --box:#fff;
+    --border:#e2dcd4; --border-hi:#cbc1b4;
+    --ink:#1d160f; --muted:#5f554b; --faint:#6b6156;
+    --accent:#311d00; --accent-2:#d9480f;
+    --good:#0f6b41; --good-bg:#e3f1e9; --bad:#b42318; --bad-bg:#fbe7e4;
+    --even:#6b6156; --even-bg:#efebe6;
+    --cle:#311d00; --opp:#35495c;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sp-1:.25rem; --sp-2:.5rem; --sp-3:.75rem; --sp-4:1rem; --sp-6:1.5rem;
+    --radius:10px;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; padding:0 var(--sp-4) 4rem; background:var(--bg); color:var(--ink);
+         font:14px/1.5 var(--sans); -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  .num, td.n, th.n { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+
+  /* ---------- masthead ---------- */
+  header { padding:var(--sp-6) 0 var(--sp-4); border-bottom:4px solid var(--accent); position:relative; }
+  header::after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:2px; background:var(--accent-2); }
+  .eyebrow { font:600 .7rem/1 var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 var(--sp-2); }
+  h1 { margin:0; font-size:clamp(1.5rem,4.6vw,2.2rem); letter-spacing:-.025em; line-height:1.08; text-wrap:balance; }
+  .meta { display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-4); margin-top:var(--sp-3); font-size:.8rem; color:var(--muted); }
+  .meta b { color:var(--ink); font-weight:650; }
+
+  /* ---------- tabs ---------- */
+  .navwrap { position:sticky; top:0; z-index:30; background:var(--bg); border-bottom:2px solid var(--border); margin:var(--sp-4) 0; }
+  nav { padding:var(--sp-2) 0; display:flex; gap:var(--sp-1); overflow-x:auto; scrollbar-width:none; }
+  nav::-webkit-scrollbar { display:none; }
+  nav button { font:inherit; font-weight:650; font-size:.82rem; cursor:pointer; padding:.5rem .85rem;
+    border:1px solid var(--border); border-radius:7px; background:var(--box); color:var(--muted); white-space:nowrap; flex:0 0 auto; }
+  nav button:hover { border-color:var(--border-hi); color:var(--ink); }
+  nav button[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  nav button:focus-visible, summary:focus-visible { outline:2px solid var(--accent-2); outline-offset:2px; }
+  .page { display:none; } .page.active { display:block; }
+
+  h2 { margin:var(--sp-4) 0 var(--sp-2); font-size:1.2rem; letter-spacing:-.015em; text-wrap:balance; }
+  h2.section { margin-top:2.25rem; padding-top:var(--sp-4); border-top:2px solid var(--border-hi); }
+  h3 { margin:var(--sp-6) 0 var(--sp-2); font-size:.72rem; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); font-weight:750; }
+  p { max-width:72ch; }
+  .sub { color:var(--muted); font-size:.85rem; margin:0 0 var(--sp-3); }
+  .note { background:var(--panel); border-left:3px solid var(--accent-2); padding:var(--sp-2) var(--sp-3); font-size:.84rem; border-radius:0 6px 6px 0; margin:var(--sp-3) 0; max-width:none; }
+  .team-cle { color:var(--cle); } .team-opp { color:var(--opp); }
+
+  /* ---------- tables ---------- */
+  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; background:var(--box); border:1px solid var(--border); border-radius:var(--radius); }
+  table { border-collapse:collapse; width:100%; font-size:.84rem; }
+  th, td { padding:.45rem .6rem; border-bottom:1px solid var(--border); vertical-align:middle; }
+  thead th { background:var(--panel); font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:700; white-space:nowrap; }
+  thead th.group { text-align:center; border-left:1px solid var(--border-hi); }
+  thead th.lead { color:var(--ink); }
+  tbody tr:last-child td { border-bottom:none; }
+  td.l, th.l { text-align:left; }
+  td.metric { font-weight:600; white-space:nowrap; }
+  td.sep, th.sep { border-left:1px solid var(--border-hi); }
+  td.lead { font-weight:650; }
+  td.raw { color:var(--muted); font-size:.78rem; }
+  td.metric small.sublabel { display:block; font-weight:400; font-size:.72rem; color:var(--faint); }
+  .rk { display:inline-block; min-width:2.6em; margin-left:.35em; font-size:.72rem; font-weight:500; color:var(--faint); text-align:right; }
+  .tier-top .rk, .tier-top { color:var(--good); }
+  .tier-bottom .rk, .tier-bottom { color:var(--bad); }
+  td.lg { color:var(--muted); }
+
+  /* ---------- comparison strip ---------- */
+  .strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:var(--sp-3); margin:var(--sp-3) 0; }
+  .club { background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3) var(--sp-4); border-top:4px solid var(--opp); }
+  .club.cle { border-top-color:var(--cle); }
+  .club h4 { margin:0; font-size:1rem; }
+  .club .rec { font-size:1.6rem; font-weight:750; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .club dl { display:grid; grid-template-columns:1fr auto; gap:.15rem var(--sp-3); margin:var(--sp-2) 0 0; font-size:.82rem; }
+  .club dt { color:var(--muted); } .club dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .club dd small { display:block; color:var(--faint); font-size:.72rem; }
+
+  /* ---------- matchup board ---------- */
+  .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:var(--sp-2); margin:var(--sp-2) 0 var(--sp-4); }
+  .mu { background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-1); }
+  .mu .t { font-weight:700; font-size:.9rem; }
+  .mu .v { display:grid; grid-template-columns:1fr auto; gap:.1rem var(--sp-2); font-size:.8rem; }
+  .mu .v span:nth-child(even) { text-align:right; font-variant-numeric:tabular-nums; }
+  .chip { align-self:flex-start; font:700 .66rem/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:.3rem .45rem; border-radius:4px; }
+  .chip.edge-cle { background:var(--cle); color:#fff; }
+  .chip.edge-opp { background:var(--opp); color:#fff; }
+  .chip.even { background:var(--even-bg); color:var(--even); }
+  .chip.unknown { background:var(--panel); color:var(--faint); }
+  .mu .foot { font-size:.72rem; color:var(--faint); margin-top:auto; }
+
+  ol.watch { margin:var(--sp-2) 0; padding-left:1.3rem; }
+  ol.watch li { margin:.35rem 0; max-width:80ch; }
+
+  .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:var(--sp-2) var(--sp-4); background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3) var(--sp-4); margin:var(--sp-2) 0; }
+  .facts div { font-size:.84rem; } .facts b { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
+
+  /* ---------- unit detail ---------- */
+  .pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:var(--sp-3); margin:var(--sp-2) 0; }
+  .grid td { text-align:center; font-variant-numeric:tabular-nums; min-width:5.5rem; }
+  .grid td small { display:block; font-size:.68rem; color:var(--faint); }
+  .g-pos { background:var(--good-bg); } .g-neg { background:var(--bad-bg); }
+  .g-low { color:var(--faint); } .g-empty { color:var(--border-hi); }
+  .caption { font-size:.76rem; color:var(--muted); padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--border); background:var(--panel); font-weight:650; }
+  svg.spark { vertical-align:middle; }
+
+  /* ---------- glossary and audit ---------- */
+  details.gloss { margin:var(--sp-6) 0 0; border-top:1px solid var(--border); padding-top:var(--sp-3); }
+  details summary { cursor:pointer; font-weight:650; color:var(--muted); }
+  details.gloss dl { display:grid; grid-template-columns:minmax(160px,240px) 1fr; gap:var(--sp-2) var(--sp-4); font-size:.82rem; }
+  details.gloss dt { font-weight:650; } details.gloss dd { margin:0; color:var(--muted); max-width:78ch; }
+  @media (max-width:640px) { details.gloss dl { grid-template-columns:1fr; } details.gloss dd { margin-bottom:var(--sp-2); } }
+  table.prov td { font:.72rem/1.35 var(--mono); word-break:break-all; }
+  footer { margin-top:var(--sp-6); padding-top:var(--sp-3); border-top:1px solid var(--border); font-size:.75rem; color:var(--faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+{% set team, opp = teams %}
+{% set this_year = game.season %}
+{% set last_year = game.season - 1 %}
+{% set blended = data.windows['blend'] %}
+{% macro tcls(abbr) %}{{ 'team-cle' if abbr == team else 'team-opp' }}{% endmacro %}
+
+<header>
+  <p class="eyebrow">Browns Report · {{ game.season }} week {{ game.week }}{% if game.divisional %} · divisional{% endif %}</p>
+  <h1>{{ club_name(game.away) }} {{ 'vs.' if game.neutral_site else 'at' }} {{ club_name(game.home) }}</h1>
+  <div class="meta">
+    <span><b>{{ kickoff_et(game.kickoff_utc) }}</b></span>
+    <span>{{ game.stadium or 'Venue TBD' }}</span>
+    {% if game.roof %}<span>{{ game.roof|capitalize }}{% if game.surface %}, {{ game.surface }}{% endif %}</span>{% endif %}
+    <span>Data as of {{ bundle.as_of|stamp }} ET</span>
+  </div>
+</header>
+
+{% set pages = [
+  ('pmatch', 'Matchup'),
+  ('pprof', 'Team Profiles'),
+  ('punit1', team ~ ' Offense vs ' ~ opp ~ ' Defense'),
+  ('punit2', opp ~ ' Offense vs ' ~ team ~ ' Defense'),
+  ('pst', 'Special Teams'),
+] %}
+<div class="navwrap">
+<nav role="tablist" aria-label="Report sections">
+  {% for id, label in pages %}
+  <button role="tab" id="tab-{{ id }}" aria-controls="{{ id }}" data-page="{{ id }}"
+          tabindex="{{ '0' if loop.first else '-1' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+  {% endfor %}
+</nav>
+</div>
+
+{#- ============================ macros ============================ -#}
+
+{% macro gloss(keys) %}
+<details class="gloss">
+  <summary>Definitions and method</summary>
+  <dl>
+    {% for key in keys %}{% if glossary[key] %}
+    <dt>{{ key|replace('_', ' ')|capitalize }}</dt><dd>{{ glossary[key] }}</dd>
+    {% endif %}{% endfor %}
+  </dl>
+</details>
+{% endmacro %}
+
+{% macro ranked(cell, kind, direction, extra='') %}
+<td class="n {{ extra }} {{ tier(cell.rank, cell.teams, direction) }}">{{ fmtv(cell.value, kind) }}<span class="rk">{{ cell.rank|ordinal if cell.rank else '' }}</span></td>
+{% endmacro %}
+
+{% macro raw(cell, kind) %}<td class="n raw">{{ fmtv(cell.value, kind) }}</td>{% endmacro %}
+
+{% macro share_text(abbr) %}{{ fmtv(1 - blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ this_year }} · {{ fmtv(blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ last_year }}{% endmacro %}
+
+{#- Weighted first, with rank; the raw seasons beside it without ranks. -#}
+{% macro profile_table(rows, title) %}
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th class="l" rowspan="2">{{ title }}</th>
+      <th class="group {{ tcls(team) }}" colspan="3">{{ team }}</th>
+      <th class="group {{ tcls(opp) }}" colspan="3">{{ opp }}</th>
+      <th class="group" rowspan="2">League<br>weighted</th></tr>
+    <tr>
+      {% for abbr in teams %}
+      <th class="n sep lead">Weighted</th><th class="n">{{ this_year }}</th><th class="n">{{ last_year }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="l metric">{{ row.label }}</td>
+      {% for abbr in teams %}
+      {{ ranked(row.cells[('blend', abbr)], row.kind, row.direction, 'sep lead') }}
+      {{ raw(row.cells[('season', abbr)], row.kind) }}
+      {{ raw(row.cells[('prior', abbr)], row.kind) }}
+      {% endfor %}
+      <td class="n lg sep">{{ fmtv(row.league['blend'], row.kind) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{#- One row per matchup: six cards of numbers read as a wall, and an EPA
+    figure on its own says nothing. The Worth column is the point: what the
+    gap is worth in points per game. -#}
+{% macro matchup_table(rows, offense, defense) %}
+<div class="scroll">
+<table>
+  <thead>
+    <tr>
+      <th class="l">Matchup</th>
+      <th class="n sep {{ tcls(offense) }}">{{ offense }} offense</th>
+      <th class="n {{ tcls(defense) }}">{{ defense }} defense</th>
+      <th class="n">League</th>
+      <th class="n sep">Expected</th>
+      <th class="n lead">Worth vs average</th>
+      <th class="l sep">Edge</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in rows %}
+    <tr>
+      <td class="l metric">{{ m.spec.title }}<small class="sublabel">{{ m.spec.label }}</small></td>
+      <td class="n sep">{{ fmtv(m.offense.value, m.spec.kind) }}<span class="rk">{{ m.offense.rank|ordinal if m.offense.rank else '' }}</span></td>
+      <td class="n">{{ fmtv(m.defense.value, m.spec.kind) }}<span class="rk">{{ m.defense.rank|ordinal if m.defense.rank else '' }}</span></td>
+      <td class="n lg">{{ fmtv(m.league, m.spec.kind) }}</td>
+      <td class="n sep">{{ fmtv(m.expectation, m.spec.kind) }}</td>
+      <td class="n lead {{ 'tier-top' if m.edge == 'offense' else ('tier-bottom' if m.edge == 'defense' else '') }}">{{ worth(m) }}</td>
+      <td class="l sep">
+        {% if m.edge in ['offense', 'defense'] %}
+        <span class="chip {{ 'edge-cle' if m.edge_team == team else 'edge-opp' }}">{{ m.edge_team }} {{ 'offense' if m.edge == 'offense' else 'defense' }}</span>
+        {% elif m.edge == 'even' %}<span class="chip even">Even</span>
+        {% else %}<span class="chip unknown">No data</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro unit_table(rows, offense, defense) %}
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th class="l" rowspan="2">Metric</th>
+      <th class="group {{ tcls(offense) }}" colspan="3">{{ offense }} offense</th>
+      <th class="group {{ tcls(defense) }}" colspan="3">{{ defense }} defense allowed</th>
+      <th class="group" rowspan="2">League<br>weighted</th></tr>
+    <tr>
+      {% for side in ['offense', 'defense'] %}
+      <th class="n sep lead">Weighted</th><th class="n">{{ this_year }}</th><th class="n">{{ last_year }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr><td class="l metric">{{ row.label }}</td>
+      {{ ranked(row.offense['blend'], row.kind, row.direction, 'sep lead') }}
+      {{ raw(row.offense['season'], row.kind) }}
+      {{ raw(row.offense['prior'], row.kind) }}
+      {# A defense's rank is already ordered for a defense: 1st allows the least. #}
+      {{ ranked(row.defense['blend'], row.kind, row.direction, 'sep lead') }}
+      {{ raw(row.defense['season'], row.kind) }}
+      {{ raw(row.defense['prior'], row.kind) }}
+      <td class="n lg sep">{{ fmtv(row.league['blend'], row.kind) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro pass_grid(frame, caption) %}
+<div class="scroll">
+  <div class="caption">{{ caption }}</div>
+  <table class="grid">
+    <thead><tr><th class="l">Depth</th><th>Left</th><th>Middle</th><th>Right</th></tr></thead>
+    <tbody>
+      {% for depth in ['deep', 'intermediate', 'short'] %}
+      <tr><td class="l metric">{{ depth|capitalize }}</td>
+        {% for direction in ['left', 'middle', 'right'] %}
+        {% set cell = grid_cell(frame, depth, direction) %}
+        <td class="{{ grid_class(cell.epa_per_attempt, cell.attempts) }}">{{ fmtv(cell.epa_per_attempt, 'epa2') }}<small>{{ cell.attempts|int }} att · {{ fmtv(cell.completion_rate, 'pct') }}</small></td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro lane_table(frame, caption) %}
+<div class="scroll">
+  <div class="caption">{{ caption }}</div>
+  <table>
+    <thead><tr><th class="l">Lane</th><th class="n">Carries</th><th class="n">Yds/carry</th><th class="n">EPA/carry</th><th class="n">Success</th></tr></thead>
+    <tbody>
+      {% for r in frame.itertuples() %}
+      <tr><td class="l metric">{{ r.lane|capitalize }}</td><td class="n">{{ r.carries }}</td>
+        <td class="n">{{ fmtv(r.yards_per_carry, 'yards') }}</td><td class="n">{{ fmtv(r.epa_per_carry, 'epa2') }}</td>
+        <td class="n">{{ fmtv(r.success_rate, 'pct') }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro record_card(abbr) %}
+{% set rec = data.records.get(abbr) %}{% set prior = data.prior_records.get(abbr) %}
+<div class="club {{ 'cle' if abbr == team else '' }}">
+  <h4 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h4>
+  <div class="rec">{{ rec.label if rec else '0-0' }}</div>
+  <dl>
+    {% if rec %}
+    <dt>Points for–against</dt><dd>{{ rec.points_for }}–{{ rec.points_against }} ({{ rec.point_differential|signed(0) }})</dd>
+    <dt>Pythagorean wins</dt><dd>{{ fmtv(rec.expected_wins, 'number') }} (luck {{ fmtv(rec.luck, 'signed') }})</dd>
+    {% endif %}
+    {% if prior %}
+    <dt>{{ last_year }} record</dt><dd>{{ prior.label }}, {{ prior.points_for }}–{{ prior.points_against }}</dd>
+    {% endif %}
+    {% for row in summary %}
+    {% set c = row.cells[('blend', abbr)] %}
+    <dt>{{ row.label }}</dt>
+    <dd class="{{ tier(c.rank, c.teams, row.direction) }}">{{ fmtv(c.value, row.kind) }} <span class="rk">{{ c.rank|ordinal if c.rank else '' }}</span>
+      <small>{{ this_year }} {{ fmtv(row.cells[('season', abbr)].value, row.kind) }} · {{ last_year }} {{ fmtv(row.cells[('prior', abbr)].value, row.kind) }}</small></dd>
+    {% endfor %}
+  </dl>
+</div>
+{% endmacro %}
+
+{#- ============================ Matchup ============================ -#}
+<section class="page active" id="pmatch" role="tabpanel" aria-labelledby="tab-pmatch" tabindex="0">
+  <h2>How the two teams stack up</h2>
+  <p class="note">Figures lead with a <b>weighted</b> blend: mainly {{ this_year }}, supplemented by {{ last_year }} while the season is young.
+    {{ team }} ({{ games_played[team].season }} game{{ '' if games_played[team].season == 1 else 's' }}): {{ share_text(team) }}.
+    {{ opp }} ({{ games_played[opp].season }} game{{ '' if games_played[opp].season == 1 else 's' }}): {{ share_text(opp) }}.
+    {{ last_year }}'s share shrinks every week and is gone once a team has played {{ fade_games }}. Each season's rate is first pulled toward league average by how little supports it, so two red-zone trips do not rank a team last. Raw {{ this_year }} and {{ last_year }} figures sit beside the weighted ones on every page.</p>
+  <div class="strip">{{ record_card(team) }}{{ record_card(opp) }}</div>
+
+  <h3>Team stats</h3>
+  {{ profile_table(key_stats, 'Key stats') }}
+  <p class="sub">Every team stat, ranked, is on the Team Profiles page.</p>
+
+  <h2 class="section">{{ advanced_title }}</h2>
+  <p class="sub">Expected points added, and what each unit matchup should produce: the offense's rate plus the rate the opposing defense allows, minus league average.</p>
+
+  <h3>What to watch</h3>
+  {% if watch %}
+  <ol class="watch">
+    {% for m in watch %}
+    <li><b>{{ m.spec.title }}:</b>
+      <span class="{{ tcls(m.offense.team) }}">{{ m.offense.team }}</span>, {{ m.offense.rank|ordinal }} in {{ m.spec.label }}, meets
+      <span class="{{ tcls(m.defense.team) }}">{{ m.defense.team }}</span>, {{ m.defense.rank|ordinal }} at stopping it.
+      Expected {{ fmtv(m.expectation, m.spec.kind) }} against a league average of {{ fmtv(m.league, m.spec.kind) }} —
+      worth <b>{{ worth(m) }}</b> to {{ m.edge_team }}.</li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="sub">No unit matchup meets its threshold. Every meeting below is even or short of data.</p>
+  {% endif %}
+
+  {% for offense, defense in [(team, opp), (opp, team)] %}
+  <h3><span class="{{ tcls(offense) }}">{{ offense }} offense</span> vs <span class="{{ tcls(defense) }}">{{ defense }} defense</span></h3>
+  {{ matchup_table(board[offense], offense, defense) }}
+  {% endfor %}
+
+  <h3>Special teams</h3>
+  <p class="sub"><span class="{{ tcls(team) }}">{{ team }}</span> {{ fmtv(st_edge.values[team], 'epa2') }} points per game over league average ({{ st_edge.ranks[team]|ordinal if st_edge.ranks[team] else '–' }}) ·
+    <span class="{{ tcls(opp) }}">{{ opp }}</span> {{ fmtv(st_edge.values[opp], 'epa2') }} ({{ st_edge.ranks[opp]|ordinal if st_edge.ranks[opp] else '–' }}) ·
+    {% if st_edge.edge_team %}edge <b>{{ st_edge.edge_team }}</b>, worth {{ fmtv(st_edge.difference|abs, 'number') }} points a game{% elif st_edge.difference is not none %}even{% else %}not enough data{% endif %}.</p>
+
+  <h2 class="section">Game context</h2>
+  <div class="facts">
+    <div><b>Kickoff</b>{{ kickoff_et(game.kickoff_utc) }}</div>
+    <div><b>Venue</b>{{ game.stadium or '–' }}{% if game.roof %} · {{ game.roof }}{% endif %}{% if game.surface %} · {{ game.surface }}{% endif %}</div>
+    <div><b>Rest</b>{{ team }} {{ game.team_rest if game.team_rest is not none else '–' }} days · {{ opp }} {{ game.opponent_rest if game.opponent_rest is not none else '–' }} days</div>
+    <div><b>Referee</b>{{ game.referee or 'Not yet assigned' }}</div>
+    {% if bundle.forecast %}
+    <div><b>Kickoff forecast (NWS)</b>{{ bundle.forecast.temperature_f }}°F · wind {{ bundle.forecast.wind_speed }} {{ bundle.forecast.wind_direction or '' }} · {{ bundle.forecast.short_forecast }}</div>
+    {% endif %}
+    <div><b>Market line (nflverse schedule)</b>{% if game.spread_line is not none %}{{ game.home if game.spread_line > 0 else game.away }} by {{ fmtv(game.spread_line|abs, 'number') }} · total {{ fmtv(game.total_line, 'number') }}{% else %}Not posted{% endif %}</div>
+    {% if bundle.espn_summary and bundle.espn_summary.predictor %}
+    {% set pr = bundle.espn_summary.predictor %}
+    <div><b>ESPN FPI (published)</b>{{ game.home }} {{ fmtv(pr.home_win_pct, 'number') }}% · {{ game.away }} {{ fmtv(pr.away_win_pct, 'number') }}%</div>
+    {% endif %}
+  </div>
+  <p class="sub">Market lines and ESPN's FPI are shown as published context. Nothing on this page is computed from them.</p>
+  {% if bundle.warnings %}
+  <p class="note">{% for w in bundle.warnings %}{{ w }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+  {% endif %}
+
+  {{ gloss(match_keys) }}
+</section>
+
+{#- ============================ Team profiles ============================ -#}
+<section class="page" id="pprof" role="tabpanel" aria-labelledby="tab-pprof" tabindex="0">
+  <h2>Team profiles</h2>
+  <p class="sub">Weighted figures carry the rank; raw {{ this_year }} and {{ last_year }} figures sit beside them. Every rank is among all teams, and 1st is best for the side it describes (for a defense, 1st allows the least). League averages are summed across every team's plays, never averaged across teams.</p>
+
+  {% for section, groups in profile %}
+  {% if not loop.first %}<h2 class="section">{{ section }}</h2>{% else %}<h3>{{ section }}</h3>{% endif %}
+  {% if section == advanced_title %}
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Rolling 3-game EPA per play, {{ last_year }}</th><th class="l {{ tcls(team) }}">{{ team }}</th><th class="l {{ tcls(opp) }}">{{ opp }}</th></tr></thead>
+      <tbody>
+        {% for side in ['offense', 'defense'] %}
+        <tr><td class="l metric">{{ side|capitalize }}{{ ' (allowed)' if side == 'defense' else '' }}</td>
+          {% for abbr in teams %}
+          {% set s = data.series.get(abbr, {}).get('prior:' ~ side ~ ':epa_per_play') %}
+          <td class="l">{% if s is not none %}{{ sparkline(s['epa_per_play_rolling3'].tolist()) }}{% else %}–{% endif %}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% for group, rows in groups %}
+  <h3>{{ group }}</h3>
+  {{ profile_table(rows, group) }}
+  {% endfor %}
+  {% endfor %}
+
+  {{ gloss(profile_keys) }}
+</section>
+
+{#- ============================ Unit pages ============================ -#}
+{% for offense, defense, page_id in [(team, opp, 'punit1'), (opp, team, 'punit2')] %}
+<section class="page" id="{{ page_id }}" role="tabpanel" aria-labelledby="tab-{{ page_id }}" tabindex="0">
+  <h2><span class="{{ tcls(offense) }}">{{ club_name(offense) }} offense</span> against the <span class="{{ tcls(defense) }}">{{ club_name(defense) }} defense</span></h2>
+
+  <h3>Team stats</h3>
+  {{ unit_table(unit_stats[offense], offense, defense) }}
+
+  <h2 class="section">{{ advanced_title }}</h2>
+  {{ matchup_table(board[offense], offense, defense) }}
+
+  {% for key, title, rows in units[offense] %}
+  <h3>{{ title }}</h3>
+  {{ unit_table(rows, offense, defense) }}
+
+  {% if key == 'pass' %}
+  <div class="pair">
+    {% for w in ['season', 'prior'] %}
+    {{ pass_grid(data.pass_grids[(offense, 'offense', w)], offense ~ ' offense, ' ~ (this_year if w == 'season' else last_year) ~ ': EPA per attempt') }}
+    {{ pass_grid(data.pass_grids[(defense, 'defense', w)], defense ~ ' defense allowed, ' ~ (this_year if w == 'season' else last_year)) }}
+    {% endfor %}
+  </div>
+  {% elif key == 'run' %}
+  <div class="pair">
+    {% for w in ['season', 'prior'] %}
+    {{ lane_table(data.run_lanes[(offense, 'offense', w)], offense ~ ' runs, ' ~ (this_year if w == 'season' else last_year)) }}
+    {{ lane_table(data.run_lanes[(defense, 'defense', w)], defense ~ ' runs allowed, ' ~ (this_year if w == 'season' else last_year)) }}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+
+  {{ gloss(unit_keys) }}
+</section>
+{% endfor %}
+
+{#- ============================ Special teams ============================ -#}
+<section class="page" id="pst" role="tabpanel" aria-labelledby="tab-pst" tabindex="0">
+  <h2>Special teams</h2>
+  <h3>Kicking and punting</h3>
+  {{ profile_table(st_rows, 'Metric') }}
+
+  <h2 class="section">{{ advanced_title }}</h2>
+  <p class="sub">Each phase is measured over league average per attempt. Raw special-teams EPA carries a league baseline that is not zero (kickoffs and field goals both lean positive), so raw totals reward being on the field more often rather than playing better. Phase totals are shown per season and never weighted, because a one-game total and a seventeen-game total do not mix.</p>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr><th class="l" rowspan="2">Phase, EPA over average</th><th class="group" colspan="2">{{ this_year }}</th><th class="group" colspan="2">{{ last_year }}</th></tr>
+        <tr>{% for w in ['season', 'prior'] %}<th class="n sep {{ tcls(team) }}">{{ team }}</th><th class="n {{ tcls(opp) }}">{{ opp }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for metric, label in [('fg_epa_oa', 'Field goals'), ('xp_epa_oa', 'Extra points'), ('punt_epa_oa', 'Punting'), ('punt_return_epa_oa', 'Punt returns'), ('kick_return_epa_oa', 'Kick returns'), ('kick_coverage_epa_oa', 'Kick coverage'), ('st_oa', 'All phases, total')] %}
+        <tr><td class="l metric">{{ label }}</td>
+          {% for w in ['season', 'prior'] %}
+          {% set frame = data.windows[w].special_teams %}
+          {% set ranks = data.windows[w].ranks.get('special_teams') %}
+          {% for abbr in teams %}
+          {% set present = frame is not none and not frame.empty and abbr in frame.index %}
+          {% set v = frame.loc[abbr, metric] if present else none %}
+          {% set r = ranks.loc[abbr, metric] if (present and metric in ranks.columns) else none %}
+          <td class="n {{ 'sep' if loop.first else '' }} {{ tier(r, frame|length if present else 0, true) }}">{{ fmtv(v, 'epa2') }}<span class="rk">{{ r|ordinal if (r is not none and not missing(r)) else '' }}</span></td>
+          {% endfor %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ gloss(st_keys) }}
+</section>
+
+{#- ============================ Sources ============================ -#}
+<section>
+  <h2 class="section">Sources &amp; audit</h2>
+  <p class="sub">Every figure is either published by a source below or computed from one by a tested formula. Nothing was estimated or generated. The {{ provenance|length }} files and requests behind this report are listed with fetch time and the SHA-256 of the exact bytes served.</p>
+  <details>
+    <summary>Show all {{ provenance|length }} sources</summary>
+    <div class="scroll">
+      <table class="prov">
+        <thead><tr><th class="l">What</th><th class="l">URL</th><th class="l">Fetched (ET)</th><th class="n">Bytes</th><th class="l">SHA-256</th></tr></thead>
+        <tbody>
+          {% for p in provenance %}
+          <tr><td class="l">{{ p.what }}</td><td class="l">{{ p.url }}</td><td class="l">{{ p.fetched_at|stamp }}</td>
+            <td class="n">{{ p.bytes|integer }}</td><td class="l">{{ p.sha256[:16] }}…</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<footer>
+  Generated {{ generated }} ET · run {{ bundle.run_id }}{% if git_sha %} · code {{ git_sha }}{% endif %} · bundle {{ bundle.fingerprint()[:12] }} ·
+  data from nflverse, ESPN, club sites, NFL.com and the National Weather Service · all calculations performed in code, not generated
+</footer>
+
+</div>
+<script>
+  const tabs = document.querySelectorAll('nav button');
+  const pages = document.querySelectorAll('.page[id]');
+  function selectTab(tab, { focus = false } = {}) {
+    tabs.forEach(t => {
+      const chosen = t === tab;
+      t.setAttribute('aria-selected', String(chosen));
+      t.setAttribute('tabindex', chosen ? '0' : '-1');
+    });
+    pages.forEach(p => p.classList.toggle('active', p.id === tab.dataset.page));
+    if (focus) tab.focus();
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    window.scrollTo({ top: 0 });
+  }
+  tabs.forEach(tab => tab.addEventListener('click', () => selectTab(tab)));
+  document.querySelector('nav').addEventListener('keydown', event => {
+    const order = [...tabs];
+    const current = order.indexOf(document.activeElement);
+    if (current < 0) return;
+    const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    let next = null;
+    if (move) next = order[(current + move + order.length) % order.length];
+    else if (event.key === 'Home') next = order[0];
+    else if (event.key === 'End') next = order[order.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    selectTab(next, { focus: true });
+  });
+</script>
+</body>
+</html>

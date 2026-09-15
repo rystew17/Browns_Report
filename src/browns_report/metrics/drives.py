@@ -41,7 +41,20 @@ DRIVE_RATES: dict[str, tuple[str, str]] = {
     "turnover_rate": ("turnovers", "drives"),
     "start_own_yardline": ("start_own_yardline", "drives"),
     "red_zone_td_rate": ("red_zone_touchdowns", "red_zone_trips"),
+    "red_zone_trips_per_game": ("red_zone_trips", "games"),
+    "time_of_possession_per_game": ("possession_seconds", "games"),
 }
+
+
+def clock_seconds(text) -> float:
+    """nflfastR's "M:SS" drive clock as seconds; NaN when absent or malformed."""
+    if not isinstance(text, str) or ":" not in text:
+        return float("nan")
+    minutes, _, seconds = text.partition(":")
+    try:
+        return int(minutes) * 60 + int(seconds)
+    except ValueError:
+        return float("nan")
 
 
 def drive_table(plays: pd.DataFrame) -> pd.DataFrame:
@@ -67,7 +80,9 @@ def drive_table(plays: pd.DataFrame) -> pd.DataFrame:
         inside20=("drive_inside20", "max"),
         start_score=("posteam_score", "min"),
         end_score=("posteam_score_post", "max"),
+        clock=("drive_time_of_possession", "first"),
     )
+    drives["possession_seconds"] = drives["clock"].map(clock_seconds)
     scrimmage = p[p["is_scrimmage"]].groupby(keys)
     drives["scrimmage_plays"] = scrimmage.size()
     drives["yards"] = scrimmage["yards_gained"].sum()
@@ -95,6 +110,7 @@ def game_totals(drives: pd.DataFrame, side: str) -> pd.DataFrame:
         "three_and_outs": d["three_and_out"].astype(float),
         "red_zone_trips": d["red_zone_trip"].astype(float),
         "red_zone_touchdowns": (d["red_zone_trip"] & (d["result"] == "Touchdown")).astype(float),
+        "possession_seconds": d["possession_seconds"].fillna(0.0),
     })
     for name, result in _RESULTS.items():
         data[name] = (d["result"] == result).astype(float)
@@ -116,10 +132,15 @@ def rates(summed: pd.DataFrame) -> pd.DataFrame:
     for rate, (numerator, denominator) in DRIVE_RATES.items():
         if rate == "start_own_yardline":
             denominator = "drives_with_start"
+        if denominator not in summed.columns:
+            out[rate] = np.nan
+            continue
         den = summed[denominator].to_numpy(dtype=float)
         num = summed[numerator].to_numpy(dtype=float)
         out[rate] = np.where(den > 0, num / np.where(den > 0, den, 1), np.nan)
-    out["drives"] = summed["drives"].to_numpy()
+    for sample in ("drives", "drives_with_start", "red_zone_trips", "games"):
+        if sample in summed.columns:
+            out[sample] = summed[sample].to_numpy()
     return out
 
 

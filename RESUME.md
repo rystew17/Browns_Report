@@ -84,7 +84,67 @@ Stage 2 network checks run on the full 2025 season and the live W2 bundle.
 * `metrics/published.py` -- nflverse's own totals, recomputed to prove we
   read play-by-play the way they do.
 
-Next: **Stage 3, the team-first render.**
+**Stage 3 (team-first render): done 2026-09-15.** 116 offline tests; 6 render
+network tests on the W2 report; checked in the browser pane at 1280 px and at
+the 375 px phone preset (no horizontal overflow, no `nan`/`None` text).
+
+* `metrics/matchups.py` -- six unit matchups per direction (passing, running,
+  protection vs. pass rush, explosive passing, third down, red zone):
+  expectation = offense + defense allowed - league; edge when the signed gap
+  meets a per-metric threshold (1e-9 float tolerance). Uses the season in
+  progress once both teams have 4 games, else the prior season. What to watch
+  ranks by gap / threshold. Special-teams edge at 1.0 EPA/game over average.
+* `report/format.py` (dash for any missing value, signed EPA with a real
+  minus, ordinals, quarter-of-league rank tiers, sparklines, ET kickoff),
+  `report/view.py` (row selection and a glossary built from metric
+  constants), `report/render_html.py`, `report/templates/report.html`.
+* Pages: Matchup (records, what to watch, both boards, special teams, game
+  context), Team Profiles, CLE offense vs. OPP defense, OPP offense vs. CLE
+  defense (tables, 9-cell pass grids, run lanes for 2025 and 2026), Special
+  Teams (each phase over average), Sources & audit.
+* CLI: `browns-report build [--date] [--game-id] [--as-of] [--no-live]` writes
+  `out/{gameday}_{away}-at-{home}.html`.
+* Preview: `browns-report-preview` in the workspace `.claude/launch.json`
+  serves `out/` on port 8892.
+* Jinja cannot evaluate pandas boolean selection; templates get plain dicts
+  through `view.grid_cell`.
+
+**Weighted window (owner's call, 2026-09-15).** 2026 leads from its first
+game; 2025 only supplements, and fades out fast because teams change so much
+year to year. `metrics/blend.py`: weighted = (1 - s) x 2026 rate + s x 2025
+rate, s = 100% / 30% / 20% / 10% / 0% at 0 / 1 / 2 / 3 / 4+ games played. A
+metric missing in one season uses the other. League rows use the median games
+played. Totals, pass grids and run lanes are never weighted. Matchups, what
+to watch, special-teams edge and record cards read the weighted window;
+tables show Weighted (ranked) with raw 2026 and 2025 beside it. The earlier
+rule (2025 only until 4 games, then a switch) was rejected.
+
+**Shrinkage (owner's call, 2026-09-15).** `metrics/shrink.py`: each season's
+rates are pulled toward that season's league average by their own sample,
+w = n / (n + k), before the seasons are weighted. Constants in
+`shrink.STABILIZERS` are **deliberately light** (5 red-zone trips, 40
+dropbacks, 1.5 games): the owner rejected a first pass at 18/150/5 because it
+washed out a genuine weakness -- "Cleveland is ASS in the Redzone and should
+not [show] anything other than that". Shrinkage exists to kill the absurd
+tail, not the signal; `test_shrink` pins that one game keeps real weight. Prompted by CLE ranking 32nd
+in red-zone rate on an 0-for-2, which produced an expected red-zone rate of
+0.8% on the board. Raw per-season columns stay unshrunk. Rates frames carry
+their denominators so shrinkage can find them.
+
+**Presentation (owner's call, 2026-09-15).** Every page leads with traditional
+team stats and rankings (points, yards, first downs, third down, red zone,
+turnovers, penalties); EPA and matchup expectations live in a separate
+"Advanced: EPA and expected" section below. The matchup board is one compact
+table per direction, not six cards, and carries a **Worth** column converting
+each gap into points per game (EPA gap x that unit's plays per game) or
+percentage points (rate matchups). Bare EPA figures were rejected as
+unreadable.
+
+Matchup expectations for rate metrics are clamped to 0-100%: one-game rates
+can be extreme (CLE 0-for-2 in the red zone) and the additive form otherwise
+leaves the range.
+
+Next: **Stage 4, depth charts and unit health.**
 
 ## Verified source facts (do not re-litigate)
 
