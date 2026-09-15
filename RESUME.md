@@ -1,0 +1,107 @@
+# Resume notes
+
+Written so a fresh session can pick up without re-deriving anything.
+Roadmap: `C:\Users\ryste\.claude\plans\take-a-peak-at-harmonic-snowglobe.md`
+(published at https://claude.ai/artifact/W9hKUiH9JvJPHTVFd9uXVA).
+
+## What this is
+
+A weekly game preview for Cleveland Browns games, built as the football
+counterpart of `C:\dev\guards-report`. Decisions the owner made:
+
+* **Team first.** Team, unit and unit-vs-unit views are the primary content;
+  ~32 player cards (about 15 offense, 15 defense, K, P) support them.
+  Build team pages before player cards.
+* **Free data only.** Paid sources (PFF, FTN, SIS) were priced and declined.
+* **Full scope eventually:** preview, projections, odds page, Cloud Run app.
+* **New repo**, copying guards-report's sport-agnostic layers; guards-report is
+  never modified from here.
+
+Rules carried over: every number traces to URL + timestamp + sha256; all math
+in tested pure functions; no LLM anywhere (not even for prose); finished REG/
+POST games only; light theme pinned.
+
+## Run it
+
+```
+cd C:\dev\browns-report
+.venv\Scripts\python.exe -m pytest -q             # offline
+.venv\Scripts\python.exe -m pytest -m network -q  # live schema checks
+```
+
+## State
+
+**Stage 0 (scaffold and data check): done 2026-09-14.** 24 offline tests, 28
+network tests, all passing.
+
+* `config.py` -- ids, hosts, per-host politeness, settings.
+* `teams.py` -- the 32 clubs (nflverse abbreviations, names, club-site domains).
+* `sources/http.py` -- copied from guards-report; per-host rate limits added.
+* `sources/nflverse.py` -- release files through `fetch`, not nflreadpy.
+* `sources/espn.py` -- core API (depth chart, injuries, events) and site.web
+  summaries, with flatteners.
+* `sources/injury_reports.py` -- club-site and NFL.com parsers.
+* `sources/nws.py` -- hourly forecast.
+
+**Stage 1 (ingest and corpus): done 2026-09-14.**
+
+* `ingest/corpus.py` -- nflverse parquet under `data/corpus/{dataset}/{season}.parquet`
+  with a JSON manifest (URL, fetch time, sha256). Past seasons fetched once;
+  current season and non-seasonal files refresh after 6 h; unpublished files
+  get an `.absent.json` marker; every read re-hashes against the manifest.
+* `ingest/boundaries.py` -- ET kickoff to UTC; finished = competitive game type
+  + final score + kickoff at least 5 h before the cutoff; snapshot-at-cutoff.
+* `ingest/game.py` -- `find_game` (first game within 8 days; a bye is no game),
+  `GameContext`. nflverse `spread_line` is the **home** margin.
+* `ingest/snapshots.py` + `ingest/capture.py` -- daily JSON snapshots of both
+  club sites, NFL.com and both ESPN depth charts, with provenance.
+* `ingest/preview.py` -- `build_bundle` -> `ReportBundle` with `fingerprint()`
+  (excludes run id, build time, ESPN summary, forecast) and `provenance()`.
+* `venues.py` -- stadium coordinates for the NWS grid; forecast skipped for
+  domes, closed roofs and venues abroad.
+* CLI: `browns-report pull | snapshot | bundle`.
+
+Gate met: two W2 bundles with the same cutoff fingerprint identically
+(network test), and a live CLI build reads its own fresh snapshots.
+
+Next: **Stage 2, team and unit metrics.**
+
+## Verified source facts (do not re-litigate)
+
+Measured against live endpoints on 2026-09-14, the day after Week 1.
+
+* **nflverse** release files are parquet, one per season, under
+  `github.com/nflverse/nflverse-data/releases/download/{tag}/{file}`. Exact
+  names are in `sources/nflverse.DATASETS`. Non-seasonal: `games.parquet`,
+  `players.parquet`, `ngs_{passing,receiving,rushing}.parquet`,
+  `qbr_week_level.parquet`, `officials.parquet`.
+* `depth_charts` since 2025: daily snapshots keyed by `dt`, **no week column**.
+* `injuries`: **one practice status per player-week** (the last day).
+* `ftn_charting` 2026 **not yet posted**; `pbp_participation` is post-season
+  only (2025 is the latest). A 404 surfaces as `DatasetNotPublished`.
+* Crosswalk: all 48 active Browns players carry an ESPN id; the 9 misses were
+  cut or practice-squad rookies. Depth-chart ESPN ids resolve >= 99%.
+* **Club sites** (`/team/injury-report/`) are the only free source with the
+  practice report **day by day**, and each club's page lists **both clubs in
+  its matchup**. Day columns follow the game day (Wed/Thu/Fri for Sunday,
+  Thu/Fri/Sat for Monday, Sun/Mon/Tue for a Wednesday opener) -- read from
+  the header. 30 of 32 sites served the table; GB served no table, MIN reset
+  the connection. Neither is on the Browns' 2026 schedule.
+* **NFL.com** `/injuries/`: HTML, grouped by game day, latest practice status
+  only. Agrees with the club site for the Browns in Week 1 (tested).
+* **ESPN**: `site.api.espn.com` blocked curl (403) but served Python requests;
+  `site.web.api.espn.com` served both, so that is the host we use. Depth-chart
+  athletes are **not in rank order** inside a slot; sort by `rank`.
+* **Next Gen Stats** direct API returns 401; nflverse republishes it nightly.
+* Snap counts and PFR advanced stats originate at Pro-Football-Reference; we
+  read only nflverse's copies.
+* Browns 2026: W1 lost at JAX 10-34; W2 at TB Sept 20 (TB -8.5, total 40.5);
+  W4 is Thursday Oct 1; bye in W11.
+
+## Design decisions worth not re-deriving
+
+* **No nflreadpy.** It makes its own HTTP calls, bypassing the limiter and the
+  archive.
+* The no-LLM guard covers the **whole package** (guards-report exempted its
+  analysis layer; there is no such layer here).
+* Injury parsers keep raw cell text beside every normalized value.

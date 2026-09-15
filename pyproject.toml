@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "browns-report"
+version = "0.1.0"
+description = "Weekly team-first game preview for Cleveland Browns games"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.32",
+    "python-dotenv>=1.0",
+    "jinja2>=3.1",
+    "markupsafe>=2.1",
+    # Every clock time in the report is Eastern, and Windows ships no IANA
+    # time zone database, so zoneinfo cannot resolve it without this.
+    "tzdata>=2024.1",
+    # nflverse publishes parquet. pandas reads it, and needs pyarrow to do so --
+    # an import scan never finds pyarrow, so it has to be declared here.
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "pyarrow>=16.0",
+    # NFL.com's injury report is HTML only.
+    "beautifulsoup4>=4.12",
+    "scipy>=1.11",
+    "scikit-learn>=1.5",
+    "statsmodels>=0.14",
+    "google-cloud-bigquery>=3.25",
+    "google-cloud-storage>=2.18",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pillow>=10.0",
+]
+
+# Deliberately absent: nflreadpy. It makes its own HTTP calls, which would
+# bypass the shared rate limiter and the payload archive in sources/http.py.
+# We read the same release files it reads, through our own fetch.
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+browns-report = "browns_report.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+browns_report = [
+    "app/*.html",
+    "report/templates/*.html",
+    "report/assets/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+# Network tests are excluded by default so the offline suite stays fast and
+# deterministic. Run them explicitly with: pytest -m network
+addopts = "-m 'not network'"
+markers = [
+    "network: hits live source APIs; checks schemas and our math against published values",
+]

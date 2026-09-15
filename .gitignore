@@ -1,0 +1,13 @@
+# Raw payload archive, corpora and rendered output are reproducible; never commit.
+data/
+out/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+.pytest_cache/
