@@ -79,11 +79,19 @@ def test_traditional_yardage_matches_nflverse(corpus, season):
     theirs = corpus.read("team_stats_week", SEASON).set_index(["game_id", "team"])
     rush = ours["rush_yards"].reindex(theirs.index).fillna(0)
     net_pass = ours["net_pass_yards"].reindex(theirs.index).fillna(0)
+    # nflverse stores `sack_yards_lost` as a negative number (2025: min -77,
+    # max 0), so net passing yards ADD it. Subtracting missed 491 of 570
+    # team-games -- every one in which a sack happened.
+    net_target = theirs["passing_yards"] + theirs["sack_yards_lost"]
     rush_miss = int(((rush - theirs["rushing_yards"]).abs() > 0.5).sum())
-    pass_miss = int(((net_pass - (theirs["passing_yards"] - theirs["sack_yards_lost"])).abs() > 0.5).sum())
-    # Laterals after a catch credit the passer differently; allow 1% of team-games.
+    pass_miss = int(((net_pass - net_target).abs() > 0.5).sum())
+    # A lateral after a catch credits the passer differently; allow 1%.
     assert rush_miss <= len(theirs) * 0.01, rush_miss
     assert pass_miss <= len(theirs) * 0.01, pass_miss
+
+    total = ours["total_yards"].reindex(theirs.index).fillna(0)
+    total_target = net_target + theirs["rushing_yards"]
+    assert int(((total - total_target).abs() > 0.5).sum()) <= len(theirs) * 0.01
 
 
 def test_scoring_is_zero_sum(season):

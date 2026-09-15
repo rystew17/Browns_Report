@@ -14,7 +14,7 @@ from browns_report.ingest import snapshots
 from browns_report.ingest.game import GameContext
 from browns_report.sources import espn, injury_reports
 from browns_report.sources.http import Archiver
-from browns_report.teams import BY_ABBR
+from browns_report.teams import BY_ABBR, abbr_for
 
 
 def capture(
@@ -53,6 +53,17 @@ def capture(
             sources=[result], taken_at=taken)
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"NFL.com injuries: {type(exc).__name__}: {exc}")
+
+    if game.espn_event_id:
+        try:
+            result = espn.game_summary(archiver, event_id=game.espn_event_id)
+            rows = [{**row, "club": abbr_for(row.get("espn_team") or "")}
+                    for row in espn.parse_summary_injuries(result.json())]
+            snapshots.save(snapshot_root, kind="espn_injuries", key="game",
+                           season=game.season, payload=rows, sources=[result],
+                           taken_at=taken)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"ESPN injuries: {type(exc).__name__}: {exc}")
 
     for club in (game.team, game.opponent):
         try:

@@ -152,6 +152,7 @@
   ('pprof', 'Team Profiles'),
   ('punit1', team ~ ' Offense vs ' ~ opp ~ ' Defense'),
   ('punit2', opp ~ ' Offense vs ' ~ team ~ ' Defense'),
+  ('phealth', 'Depth & Unit Health'),
   ('pst', 'Special Teams'),
 ] %}
 <div class="navwrap">
@@ -477,6 +478,105 @@
   {{ gloss(unit_keys) }}
 </section>
 {% endfor %}
+
+{#- ======================= Depth and unit health ======================= -#}
+{% macro status_chip(status) %}
+{% if status %}<span class="chip {{ 'edge-opp' if status in ['Out', 'Injured Reserve', 'Doubtful'] else 'even' }}">{{ status }}</span>{% endif %}
+{% endmacro %}
+
+<section class="page" id="phealth" role="tabpanel" aria-labelledby="tab-phealth" tabindex="0">
+  <h2>Depth and unit health</h2>
+  <p class="sub">A unit's availability weights every player by the share of his unit's snaps he takes and by how often a player with his designation actually plays. Snap shares are weighted across seasons like everything else ({{ share_text(team) }} for {{ team }}), so a player who has been hurt since the opener still counts for the work he would be taking.</p>
+
+  <h3>Unit availability</h3>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr><th class="l" rowspan="2">Unit</th>
+          <th class="group {{ tcls(team) }}" colspan="3">{{ team }}</th>
+          <th class="group {{ tcls(opp) }}" colspan="3">{{ opp }}</th></tr>
+        <tr>{% for abbr in teams %}<th class="n sep lead">Available</th><th class="n">Snaps at risk</th><th class="l">Who</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in health %}
+        <tr><td class="l metric">{{ row.label }}</td>
+          {% for abbr in teams %}
+          {% set cell = row.teams[abbr] %}
+          <td class="n sep lead {{ 'tier-bottom' if cell.availability is not none and cell.availability < 0.85 else '' }}">{{ fmtv(cell.availability, 'pct') }}</td>
+          <td class="n">{{ fmtv(cell.at_risk, 'pct') }}</td>
+          <td class="l raw">
+            {%- for p in cell.missing %}{{ p.player }} ({{ p.status|lower }}){% if not loop.last %}, {% endif %}{% endfor -%}
+            {%- if cell.missing and cell.doubtful %}; {% endif -%}
+            {%- for p in cell.doubtful %}{{ p.player }} ({{ fmtv(p.probability, 'pct') }} to play){% if not loop.last %}, {% endif %}{% endfor -%}
+            {%- if not cell.missing and not cell.doubtful %}–{% endif -%}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Injury report</h3>
+  {% if not bundle.club_injuries %}
+  <p class="note">The clubs have not published this week's practice report yet; it appears on Wednesday. Statuses below come from the league's weekly file and ESPN.</p>
+  {% endif %}
+  {% for abbr in teams %}
+  <h4 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h4>
+  {% if data.injuries[abbr] %}
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Player</th><th class="l">Pos</th><th class="l">Injury</th><th class="l">Practice</th><th class="l">Status</th><th class="n">Plays</th><th class="l">Source</th></tr></thead>
+      <tbody>
+        {% for row in data.injuries[abbr] %}
+        {% set rate = play_rate(row.status, row.practice_final) %}
+        <tr>
+          <td class="l metric">{{ row.player }}</td>
+          <td class="l">{{ row.position or '–' }}</td>
+          <td class="l">{{ row.injury or '–' }}</td>
+          <td class="l">{% for day, code in row.practice %}{{ day }} {{ code or '–' }}{% if not loop.last %} · {% endif %}{% endfor %}{% if not row.practice %}–{% endif %}</td>
+          <td class="l">{{ status_chip(row.status) }}{% if not row.status %}–{% endif %}</td>
+          <td class="n">{% if rate %}{{ fmtv(rate.probability, 'pct') }}<small class="sublabel">n = {{ rate.sample|integer }}</small>{% else %}–{% endif %}</td>
+          <td class="l raw">{{ row.source }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No player is on the report.</p>
+  {% endif %}
+  {% endfor %}
+
+  <h3>Depth chart</h3>
+  {% for abbr in teams %}
+  <h4 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h4>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Unit</th><th class="l">Slot</th><th class="l">Listed, in order</th></tr></thead>
+      <tbody>
+        {% for row in depth[abbr] %}
+        <tr><td class="l metric">{{ row.label }}</td><td class="l">{{ row.slot_name or row.slot }}</td>
+          <td class="l">
+            {%- for p in row.players %}
+            {{ p.name }}{% if p.share is not none and not missing(p.share) %} <span class="rk">{{ fmtv(p.share, 'pct') }}</span>{% endif %}
+            {%- if p.status %} {{ status_chip(p.status) }}{% endif %}
+            {%- if p.change and p.change != 'unchanged' %} <span class="chip even">{{ p.change }}</span>{% endif %}
+            {%- if not loop.last %} · {% endif %}
+            {%- endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if data.depth_flags[abbr] is not none and data.depth_flags[abbr]|length %}
+  <p class="sub">Chart against snaps: {% for row in data.depth_flags[abbr].itertuples() %}{{ row.player }} ({{ row.flag }}, {{ fmtv(row.share, 'pct') }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% endfor %}
+
+  {{ gloss(health_keys) }}
+</section>
 
 {#- ============================ Special teams ============================ -#}
 <section class="page" id="pst" role="tabpanel" aria-labelledby="tab-pst" tabindex="0">

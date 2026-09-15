@@ -62,6 +62,13 @@ def _add_table_semantics(html: str) -> str:
     return re.sub(r"<th(?=[\s>])(?![^>]*scope=)", '<th scope="col"', html)
 
 
+def matchup_play_rate(bundle, status: str | None, practice: str | None):
+    """The measured play rate behind a designation, for the injury table."""
+    from browns_report.metrics import injury_base_rates
+
+    return injury_base_rates.probability(bundle.base_rates, status, practice)
+
+
 def output_path(bundle, output_dir: Path) -> Path:
     game = bundle.game
     return output_dir / f"{game.gameday}_{game.away}-at-{game.home}.html"
@@ -99,6 +106,12 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                                               *[specs for _, _, specs in view.UNIT_SECTIONS]),
                    "matchup", "worth", "pass_grid", "run_lanes", "rank"],
         st_keys=["weighted", *view.keys_for(view.SPECIAL_TEAMS_ROWS), "rank"],
+        health=view.health_rows(data.unit_health, teams),
+        depth={club: view.depth_rows(data.depth.get(club), data.snap_shares.get(club),
+                                     data.depth_moves.get(club), data.injuries.get(club))
+               for club in teams},
+        health_keys=["unit_health", "play_rate", "depth_movement", "depth_vs_usage"],
+        play_rate=lambda status, practice: matchup_play_rate(bundle, status, practice),
         games_played={team: view.games_played(data.windows, team) for team in teams},
         glossary=view.glossary(),
         provenance=view.provenance_rows(bundle),

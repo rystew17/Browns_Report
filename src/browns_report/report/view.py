@@ -18,7 +18,10 @@ from typing import Any, Iterable
 import pandas as pd
 
 from browns_report.metrics import blend, coaching, plays, results, shrink
+from browns_report.metrics import injury_base_rates as rates_mod
+from browns_report.metrics.injuries import match_key
 from browns_report.metrics.profile import DIRECTIONS, WindowProfile
+from browns_report.metrics.units_map import UNIT_LABELS, UNITS
 
 WINDOW_LABELS = ("blend", "season", "prior")
 ADVANCED = "Advanced: EPA and expected"
@@ -320,6 +323,58 @@ def keys_for(*spec_lists: Iterable[tuple]) -> list[str]:
     return seen
 
 
+def health_rows(unit_health: dict[str, list], teams: tuple[str, str]) -> list[dict[str, Any]]:
+    """Unit availability for both teams, one row per unit."""
+    by_team = {team: {h.unit: h for h in unit_health.get(team, [])} for team in teams}
+    units = [u for u in UNITS
+             if any(by_team[team].get(u) and by_team[team][u].availability is not None
+                    for team in teams)]
+    rows = []
+    for unit in units:
+        row: dict[str, Any] = {"unit": unit, "label": UNIT_LABELS[unit], "teams": {}}
+        for team in teams:
+            health = by_team[team].get(unit)
+            row["teams"][team] = {
+                "availability": None if health is None else health.availability,
+                "at_risk": 0.0 if health is None else health.share_at_risk,
+                "missing": [] if health is None else health.missing,
+                "doubtful": [] if health is None else health.doubtful,
+            }
+        rows.append(row)
+    return rows
+
+
+def depth_rows(listed: pd.DataFrame, shares: pd.DataFrame, moves: pd.DataFrame,
+               injuries: list) -> list[dict[str, Any]]:
+    """The chart as one row per slot, players in rank order with what is known
+    about each: snap share, injury status, and any movement this week."""
+    if listed is None or listed.empty:
+        return []
+    share_by_player = ({} if shares is None or shares.empty
+                       else shares.set_index("player")["share"].to_dict())
+    change_by_player = ({} if moves is None or moves.empty
+                        else moves.set_index("player")["change"].to_dict())
+    status_by_key = {match_key(row.player): row for row in injuries or []}
+
+    rows = []
+    for (unit, slot), group in listed.groupby(["unit", "slot"], sort=False):
+        players = []
+        for row in group.sort_values("rank").itertuples():
+            injury = status_by_key.get(match_key(row.player))
+            players.append({
+                "name": row.player, "rank": int(row.rank) if pd.notna(row.rank) else None,
+                "share": share_by_player.get(row.player),
+                "status": None if injury is None else injury.status,
+                "practice": None if injury is None else injury.practice_final,
+                "change": change_by_player.get(row.player),
+            })
+        rows.append({"unit": unit, "label": UNIT_LABELS.get(unit, unit),
+                     "slot": slot, "slot_name": group["slot_name"].iloc[0],
+                     "players": players})
+    order = {unit: i for i, unit in enumerate(UNITS)}
+    return sorted(rows, key=lambda r: (order.get(r["unit"], 99), r["slot"]))
+
+
 def grid_cell(frame: pd.DataFrame, depth: str, direction: str) -> dict[str, Any]:
     """One cell of a pass grid as a plain dict, for the template.
 
@@ -463,6 +518,23 @@ def glossary() -> dict[str, str]:
         "pythagorean": f"Expected win share from points scored (PF) and allowed (PA): "
                        f"PF^{results.PYTHAGOREAN_EXPONENT} / (PF^{results.PYTHAGOREAN_EXPONENT} + "
                        f"PA^{results.PYTHAGOREAN_EXPONENT}). Luck is actual wins minus expected.",
+        "unit_health": "How much of a unit is likely to play: each player weighted by the share of "
+                       "his unit's snaps he has been taking, times how often a player with his "
+                       "designation actually plays. A unit missing a backup barely moves; one missing "
+                       "a player who takes most of its snaps drops hard. Snap shares come from this "
+                       "season once it has games, last season before that.",
+        "play_rate": f"Measured, not assumed: the share of players with a designation who took a snap, "
+                     f"from the official injury reports joined to snap counts over the "
+                     f"{rates_mod.DEFAULT_HISTORY_SEASONS} previous seasons. Out is zero, Doubtful "
+                     f"under one percent, Questionable about two thirds and higher when he practiced "
+                     f"fully. A thin cell falls back to the status alone; every figure carries its "
+                     f"sample.",
+        "depth_movement": "What changed on the club's own depth chart since a week earlier: promoted, "
+                          "demoted, new to the chart or removed from it.",
+        "depth_vs_usage": "Where the chart and the snaps disagree: a player listed first who played "
+                          "less than 35% of his unit's snaps, or a player at or above that share who "
+                          "is not listed first anywhere. Clubs publish depth charts and let them "
+                          "drift; snaps are what happened.",
         "rank": "Rank among all teams, 1 best. Top and bottom quarters are colored when the metric has "
                 "a good direction; neutral metrics rank highest-first and are never colored.",
         "matchup": "Offense rate plus the rate the opposing defense allows, minus league average, all "

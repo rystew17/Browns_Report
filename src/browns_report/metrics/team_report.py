@@ -22,6 +22,9 @@ import pandas as pd
 
 from browns_report.metrics import adjusted as adjusted_mod
 from browns_report.metrics import blend
+from browns_report.metrics import depth as depth_mod
+from browns_report.metrics import injuries as injuries_mod
+from browns_report.metrics import unit_health
 from browns_report.metrics import drives as drives_mod
 from browns_report.metrics import profile, results, team, units
 from browns_report.metrics.plays import prepare
@@ -42,6 +45,14 @@ class TeamReportData:
     series: dict[str, dict[str, pd.DataFrame]] = field(default_factory=dict)
     pass_grids: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
     run_lanes: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
+    # Stage 4: the depth chart, the injury read-out and what they leave a unit.
+    depth: dict[str, pd.DataFrame] = field(default_factory=dict)
+    depth_moves: dict[str, pd.DataFrame] = field(default_factory=dict)
+    depth_flags: dict[str, pd.DataFrame] = field(default_factory=dict)
+    snap_shares: dict[str, pd.DataFrame] = field(default_factory=dict)
+    injuries: dict[str, list] = field(default_factory=dict)
+    unit_health: dict[str, list] = field(default_factory=dict)
+    health_window: dict[str, str] = field(default_factory=dict)
 
 
 def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:
@@ -97,4 +108,34 @@ def build(bundle) -> TeamReportData:
                     plays, team=club, side=side, game_ids=ids)
                 data.run_lanes[(club, side, label)] = units.run_lanes(
                     plays, team=club, side=side, game_ids=ids)
+
+    # -- depth chart, injuries and unit health -------------------------------
+    club_rows = injuries_mod.from_club_site(bundle.club_injuries)
+    nfl_rows = injuries_mod.from_nfl_com(bundle.nfl_injuries)
+    espn_rows = injuries_mod.from_espn(
+        bundle.espn_injuries
+        or ((bundle.espn_summary or {}).get("injuries") if bundle.espn_summary else None))
+    weekly_rows = injuries_mod.from_weekly_file(bundle.injuries_weekly)
+    merged = injuries_mod.merge(club_rows, nfl_rows, weekly_rows, espn_rows)
+
+    for club in bundle.teams:
+        # Snap weights come from this season when it has games, last season
+        # otherwise, so a Week 1 preview still weights a unit properly.
+        season_games = windows["season"].games.get(club, [])
+        prior_games = windows["prior"].games.get(club, [])
+        data.health_window[club] = "season" if season_games else "prior"
+        weight = blend.prior_share(len(season_games))
+        shares = depth_mod.blended_shares(
+            depth_mod.unit_shares(bundle.snaps, team=club, game_ids=season_games),
+            depth_mod.unit_shares(bundle.snaps, team=club, game_ids=prior_games),
+            weight)
+        listed_rows = depth_mod.listed(bundle.depth_history, team=club, as_of=bundle.as_of)
+        data.snap_shares[club] = shares
+        data.depth[club] = listed_rows
+        data.depth_moves[club] = depth_mod.changes_only(
+            depth_mod.movement(bundle.depth_history, team=club, as_of=bundle.as_of))
+        data.depth_flags[club] = depth_mod.disagreements(listed_rows, shares)
+        data.injuries[club] = injuries_mod.for_team(merged, club)
+        data.unit_health[club] = unit_health.build(shares, data.injuries[club],
+                                                   bundle.base_rates)
     return data

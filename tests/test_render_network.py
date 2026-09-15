@@ -20,13 +20,22 @@ pytestmark = pytest.mark.network
 
 
 @pytest.fixture(scope="module")
-def rendered(tmp_path_factory):
+def settings(tmp_path_factory):
+    """An isolated data directory, shared by this module's tests so the corpus
+    is downloaded once rather than per test."""
     root = tmp_path_factory.mktemp("render")
-    settings = Settings(gcp_project="", bq_dataset="test", bq_location="US",
-                        bq_max_bytes_billed=1, raw_archive_dir=root / "raw",
-                        output_dir=root / "out", data_dir=root)
-    bundle = build_bundle(settings, on=date(2026, 9, 14),
-                          as_of=datetime(2026, 9, 14, 12, tzinfo=timezone.utc), live=False)
+    return Settings(gcp_project="", bq_dataset="test", bq_location="US",
+                    bq_max_bytes_billed=1, raw_archive_dir=root / "raw",
+                    output_dir=root / "out", data_dir=root)
+
+
+@pytest.fixture(scope="module")
+def rendered(settings):
+    # No explicit cutoff: the build takes "now" (clamped to kickoff) without
+    # fetching anything live, so it sees the snapshots on disk. A fixed past
+    # cutoff would sit before every snapshot ever captured and the report
+    # would have no injuries to show.
+    bundle = build_bundle(settings, on=date(2026, 9, 14), live=False)
     data = team_report.build(bundle)
     path = render(bundle, data, output_dir=settings.output_dir)
     return bundle, data, path.read_text(encoding="utf-8"), path
@@ -117,6 +126,55 @@ def test_matchup_board_matches_the_computation(rendered):
         assert m.spec.title in html
         if m.expectation is not None:
             assert fmt.value(m.expectation, m.spec.kind) in html
+
+
+def test_depth_and_unit_health_page(rendered):
+    bundle, data, html, _ = rendered
+    assert "Depth &amp; Unit Health" in html
+    assert "Unit availability" in html and "Injury report" in html
+
+    # Every unit with snaps has an availability figure, and a healthy unit is
+    # whole rather than blank.
+    health = {h.unit: h for h in data.unit_health["CLE"]}
+    assert health["OL"].availability is not None
+    assert 0.0 <= health["OL"].availability <= 1.0
+    # The depth chart is listed by unit, and the Browns' quarterback is on it.
+    depth_rows = data.depth["CLE"]
+    assert not depth_rows.empty and set(depth_rows["unit"]) >= {"QB", "OL", "DL"}
+    # Base rates came from real seasons and say what history says.
+    from browns_report.metrics import injury_base_rates
+
+    out = injury_base_rates.probability(bundle.base_rates, "Out")
+    questionable = injury_base_rates.probability(bundle.base_rates, "Questionable")
+    assert out.probability < 0.02 and out.sample > 500
+    assert 0.5 < questionable.probability < 0.85
+
+
+def test_a_live_build_captures_injuries_and_they_reach_unit_health(settings):
+    """Capture, snapshot and read back, end to end.
+
+    An offline rebuild in a fresh data directory has no snapshots, which is
+    correct but says nothing about whether injuries ever arrive. This builds
+    live, so `capture` writes the snapshots the bundle then reads.
+    """
+    from browns_report.metrics import team_report
+
+    bundle = build_bundle(settings, on=date(2026, 9, 14), live=True)
+    assert bundle.espn_injuries, "capture did not snapshot ESPN injuries"
+    data = team_report.build(bundle)
+    browns = data.injuries["CLE"]
+    assert browns, "no injuries reached the read-out"
+    assert any(row.unavailable for row in browns), "nobody out on a 60-note feed"
+
+    # A player on injured reserve took no snaps this season, so his weight
+    # comes from last season -- otherwise every unit reads 100% available.
+    health = {h.unit: h for h in data.unit_health["CLE"]}
+    assert any(h.availability is not None and h.availability < 1.0 for h in health.values()), \
+        "every Browns unit is whole despite players on injured reserve"
+
+    html = render(bundle, data, output_dir=settings.output_dir).read_text(encoding="utf-8")
+    assert "Injury report" in html
+    assert any(row.player in html for row in browns)
 
 
 def test_every_source_is_listed(rendered):

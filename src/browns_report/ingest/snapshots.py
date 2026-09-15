@@ -15,6 +15,10 @@ Kinds:
 * `club_injuries` -- a club site's report, both clubs in its matchup.
 * `nfl_injuries` -- NFL.com's league-wide report.
 * `espn_depth` -- ESPN's live depth chart for one team.
+* `espn_injuries` -- ESPN's current injury notes for both clubs in the game.
+  Official reports only exist during the practice week and only cover this
+  week's game; ESPN carries statuses (including injured reserve) the rest of
+  the time, and a rebuilt report needs what was known then, not now.
 
 A report reads the latest snapshot at or before its cutoff, so a rebuild of
 an old report reads what was known then.
@@ -30,7 +34,7 @@ from typing import Any
 
 from browns_report.sources.http import FetchResult
 
-KINDS = ("club_injuries", "nfl_injuries", "espn_depth")
+KINDS = ("club_injuries", "nfl_injuries", "espn_depth", "espn_injuries")
 _STAMP = "%Y-%m-%dT%H-%M-%SZ"
 
 

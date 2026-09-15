@@ -33,6 +33,7 @@ from browns_report.ingest import boundaries, snapshots
 from browns_report.ingest.capture import capture
 from browns_report.ingest.corpus import Corpus
 from browns_report.ingest.game import GameContext, find_game, game_by_id
+from browns_report.metrics import injury_base_rates
 from browns_report.sources import espn, nws
 from browns_report.sources.http import Archiver
 from browns_report.teams import abbr_for
@@ -96,6 +97,8 @@ class ReportBundle:
     player_week: pd.DataFrame
     snaps: pd.DataFrame
     depth_nflverse: pd.DataFrame
+    depth_history: pd.DataFrame
+    base_rates: pd.DataFrame
     injuries_weekly: pd.DataFrame
     rosters: pd.DataFrame
     players: pd.DataFrame
@@ -108,6 +111,8 @@ class ReportBundle:
     club_injuries_snapshot: snapshots.Snapshot | None = None
     nfl_injuries: list[dict] | None = None
     nfl_injuries_snapshot: snapshots.Snapshot | None = None
+    espn_injuries: list[dict] | None = None
+    espn_injuries_snapshot: snapshots.Snapshot | None = None
     espn_depth: dict[str, snapshots.Snapshot] = field(default_factory=dict)
 
     # Live-only (excluded from the fingerprint).
@@ -129,6 +134,7 @@ class ReportBundle:
             "schedule": self.schedule, "finished_games": self.finished_games,
             "pbp": self.pbp, "team_week": self.team_week, "player_week": self.player_week,
             "snaps": self.snaps, "depth_nflverse": self.depth_nflverse,
+            "depth_history": self.depth_history, "base_rates": self.base_rates,
             "injuries_weekly": self.injuries_weekly, "rosters": self.rosters,
             "players": self.players, "ftn": self.ftn,
             "participation_prior": self.participation_prior,
@@ -153,6 +159,7 @@ class ReportBundle:
             except TypeError:  # unhashable cells (lists); fall back to text
                 digest.update(frame.to_json(orient="split", index=False).encode())
         snaps = [self.club_injuries_snapshot, self.nfl_injuries_snapshot,
+                 self.espn_injuries_snapshot,
                  *[self.espn_depth[k] for k in sorted(self.espn_depth)]]
         for snap in snaps:
             digest.update((snap.path.name if snap else "none").encode())
@@ -162,7 +169,7 @@ class ReportBundle:
         rows = [{"kind": "corpus", **row} for row in self._corpus_provenance]
         rows += [{"kind": "fetch", **row} for row in self._fetch_provenance]
         snaps = [self.club_injuries_snapshot, self.nfl_injuries_snapshot,
-                 *self.espn_depth.values()]
+                 self.espn_injuries_snapshot, *self.espn_depth.values()]
         for snap in snaps:
             if snap is not None:
                 rows += [{"kind": f"snapshot:{snap.kind}", "snapshot": snap.path.name, **p}
@@ -272,8 +279,12 @@ def build_bundle(
     team_week = _filter_season_type(corpus.read("team_stats_week", seasons))
     player_week = _filter_season_type(corpus.read("player_stats_week", seasons))
 
-    depth = corpus.read("depth_charts", season)
-    depth = boundaries.snapshot_at(depth[depth["team"].isin(teams)], as_of=cutoff)
+    depth_history = corpus.read("depth_charts", season)
+    depth_history = depth_history[depth_history["team"].isin(teams)].copy()
+    depth = boundaries.snapshot_at(depth_history, as_of=cutoff)
+    # How often a designation actually means a player plays, measured from the
+    # seasons before this one.
+    base_rates = injury_base_rates.table_from_corpus(corpus, season=season)
 
     injuries = corpus.read("injuries", season)
     injuries = injuries[(injuries["week"] == game.week) & injuries["team"].isin(teams)].copy()
@@ -323,6 +334,12 @@ def build_bundle(
         if snap is not None:
             espn_depth[key] = snap
 
+    # ESPN's statuses, from the snapshot rather than the live call, so a
+    # rebuild reads what was known at its cutoff.
+    espn_injuries_snap = snapshots.latest(snapshot_root, kind="espn_injuries",
+                                          key="game", season=season, as_of=cutoff)
+    espn_injuries = None if espn_injuries_snap is None else espn_injuries_snap.payload
+
     summary = None
     forecast = None
     if live:
@@ -355,10 +372,12 @@ def build_bundle(
         game=game, seasons=(prior, season),
         schedule=schedule, finished_games=finished, pbp=pbp, team_week=team_week,
         player_week=player_week, snaps=snaps, depth_nflverse=depth,
+        depth_history=depth_history, base_rates=base_rates,
         injuries_weekly=injuries, rosters=rosters, players=players, ngs=ngs, pfr=pfr,
         ftn=ftn, participation_prior=participation,
         club_injuries=club_reports, club_injuries_snapshot=club_snap,
         nfl_injuries=nfl_rows, nfl_injuries_snapshot=nfl_snap, espn_depth=espn_depth,
+        espn_injuries=espn_injuries, espn_injuries_snapshot=espn_injuries_snap,
         espn_summary=summary, forecast=forecast, warnings=warnings,
         _corpus_provenance=corpus.provenance(),
         _fetch_provenance=[r.provenance() for r in archiver.written],

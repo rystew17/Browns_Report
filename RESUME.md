@@ -144,7 +144,52 @@ Matchup expectations for rate metrics are clamped to 0-100%: one-game rates
 can be extreme (CLE 0-for-2 in the red zone) and the additive form otherwise
 leaves the range.
 
-Next: **Stage 4, depth charts and unit health.**
+**Stage 4 (depth charts and unit health): done 2026-09-15.** 181 offline
+tests, 10 render network tests.
+
+* `metrics/units_map.py` -- one slot/position -> unit mapping (QB, RB, WR,
+  TE, OL, DL, LB, CB, S, ST), covering 4-3 and 3-4 depth charts and snap-count
+  vocabulary (`HB`, `OL`, `DB`).
+* `metrics/depth.py` -- listed chart at the cutoff, movement against a week
+  earlier (promoted / demoted / new / removed), snap share within a unit, and
+  disagreements between the chart and the snaps.
+* `metrics/injuries.py` -- one row per player merged from club site (day by
+  day), NFL.com, the weekly file and ESPN, better source winning each field.
+  `match_key` reduces names to letters and drops suffixes: the sources write
+  "A.J. Player", "AJ Player" and "A.J. Player Jr."
+* `metrics/injury_base_rates.py` -- P(plays) measured from the previous
+  seasons' injury reports joined to snap counts through the player crosswalk
+  (99.8% matched). 2023-25: Out 0.0% (n=3,467), Doubtful 0.7%, Questionable
+  65.7% overall -- 52% after a DNP Friday, 71% after a full practice. Thin
+  cells fall back to the status, then to overall; every answer carries its n.
+* `metrics/unit_health.py` -- availability = sum(snap share x P(plays)) /
+  sum(share), per unit, plus who is at risk.
+* Report page **Depth & Unit Health**: availability per unit for both teams,
+  the injury report with practice progression and measured play rates, the
+  depth chart with snap shares and movement, and chart-vs-snaps flags.
+
+Two corrections the first build forced:
+
+* **ESPN statuses are snapshotted** (`espn_injuries`, captured from the game
+  summary in one request). Official reports only exist during the practice
+  week and only for that week's game, so a Tuesday rebuild had no injuries at
+  all and every unit read 100%.
+* **Snap shares are weighted across seasons** (`depth.blended_shares`, same
+  weights as `metrics.blend`). Weighting on this season alone gave a player
+  hurt since the opener a zero share, so two Browns on injured reserve cost
+  their units nothing. A player with no snaps in *either* season still
+  carries no weight -- there is nothing to measure him with.
+
+Gotchas: in `snap_share`, special teams counts `st_snaps`, so requesting it as
+an extra column duplicated it and every later reference became a frame. A
+`{# comment #}` inside a `{% set %}` list is a Jinja syntax error. A literal
+`&amp;` in template text is escaped twice.
+
+Network tests share one data directory per module (`settings` fixture) so the
+corpus downloads once; the offline-rebuild fixture has no snapshots by design,
+so the capture path is covered by a separate live-build test.
+
+Next: **Stage 5, supporting player cards.**
 
 ## Verified source facts (do not re-litigate)
 
@@ -200,6 +245,10 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
   under the scoring team; a drive must contain a down-and-distance play.
   After that fix, final score minus offensive drive points is always a sum of
   safeties and non-offensive TDs.
+* Sacks carry negative `yards_gained` in play-by-play (2025 mean -6.5), and
+  nflverse stores `sack_yards_lost` **negative** too (min -77, max 0). Net
+  passing yards therefore *add* it: `passing_yards + sack_yards_lost`.
+  Subtracting looks right and misses every team-game that had a sack.
 * Schedule scores post before nflverse publishes play-by-play; the bundle
   holds such games back with a warning so records and EPA cover the same games.
 * A bundle's cutoff is never later than build time.
