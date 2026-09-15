@@ -132,6 +132,11 @@ def test_depth_and_unit_health_page(rendered):
     bundle, data, html, _ = rendered
     assert "Depth &amp; Unit Health" in html
     assert "Unit availability" in html and "Injury report" in html
+    # The depth chart reads like a depth chart: positions down, depth across.
+    assert "Depth chart" in html
+    for header in (">1st<", ">2nd<", ">3rd<", ">4th<"):
+        assert header in html, header
+    assert "Offense" in html and "Special teams" in html
 
     # Every unit with snaps has an availability figure, and a healthy unit is
     # whole rather than blank.

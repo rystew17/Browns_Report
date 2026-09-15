@@ -45,6 +45,30 @@ POSITION_UNITS = {
 }
 
 
+# The order a depth chart is read in, not alphabetical.
+SLOT_ORDER = (
+    "qb", "rb", "fb", "wr", "te", "lt", "lg", "c", "rg", "rt",
+    "lde", "ldt", "nt", "rdt", "rde", "wlb", "mlb", "lilb", "rilb", "slb",
+    "lcb", "nb", "rcb", "fs", "ss",
+    "pk", "p", "h", "ls", "kr", "pr",
+)
+SLOT_SIDE = {
+    **{slot: "offense" for slot in ("qb", "rb", "fb", "wr", "te", "lt", "lg", "c", "rg", "rt")},
+    **{slot: "defense" for slot in ("lde", "ldt", "nt", "rdt", "rde", "wlb", "mlb",
+                                    "lilb", "rilb", "slb", "lcb", "nb", "rcb", "fs", "ss")},
+    **{slot: "special" for slot in ("pk", "p", "h", "ls", "kr", "pr")},
+}
+
+
+def slot_order(slot: str | None) -> int:
+    code = (slot or "").strip().lower()
+    return SLOT_ORDER.index(code) if code in SLOT_ORDER else len(SLOT_ORDER)
+
+
+def side_for_slot(slot: str | None) -> str | None:
+    return SLOT_SIDE.get((slot or "").strip().lower())
+
+
 def unit_for_slot(slot: str | None) -> str | None:
     return SLOT_UNITS.get((slot or "").strip().lower())
 

@@ -21,7 +21,7 @@ from browns_report.metrics import blend, coaching, plays, results, shrink
 from browns_report.metrics import injury_base_rates as rates_mod
 from browns_report.metrics.injuries import match_key
 from browns_report.metrics.profile import DIRECTIONS, WindowProfile
-from browns_report.metrics.units_map import UNIT_LABELS, UNITS
+from browns_report.metrics.units_map import UNIT_LABELS, UNITS, side_for_slot, slot_order
 
 WINDOW_LABELS = ("blend", "season", "prior")
 ADVANCED = "Advanced: EPA and expected"
@@ -359,20 +359,24 @@ def depth_rows(listed: pd.DataFrame, shares: pd.DataFrame, moves: pd.DataFrame,
     rows = []
     for (unit, slot), group in listed.groupby(["unit", "slot"], sort=False):
         players = []
+        by_rank: dict[int, dict[str, Any]] = {}
         for row in group.sort_values("rank").itertuples():
             injury = status_by_key.get(match_key(row.player))
-            players.append({
-                "name": row.player, "rank": int(row.rank) if pd.notna(row.rank) else None,
+            rank = int(row.rank) if pd.notna(row.rank) else None
+            player = {
+                "name": row.player, "rank": rank,
                 "share": share_by_player.get(row.player),
                 "status": None if injury is None else injury.status,
                 "practice": None if injury is None else injury.practice_final,
                 "change": change_by_player.get(row.player),
-            })
+            }
+            players.append(player)
+            if rank is not None and rank not in by_rank:
+                by_rank[rank] = player
         rows.append({"unit": unit, "label": UNIT_LABELS.get(unit, unit),
                      "slot": slot, "slot_name": group["slot_name"].iloc[0],
-                     "players": players})
-    order = {unit: i for i, unit in enumerate(UNITS)}
-    return sorted(rows, key=lambda r: (order.get(r["unit"], 99), r["slot"]))
+                     "side": side_for_slot(slot), "players": players, "by_rank": by_rank})
+    return sorted(rows, key=lambda r: slot_order(r["slot"]))
 
 
 def grid_cell(frame: pd.DataFrame, depth: str, direction: str) -> dict[str, Any]:

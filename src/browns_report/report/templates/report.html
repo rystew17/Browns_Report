@@ -73,7 +73,9 @@
   td.sep, th.sep { border-left:1px solid var(--border-hi); }
   td.lead { font-weight:650; }
   td.raw { color:var(--muted); font-size:.78rem; }
-  td.metric small.sublabel { display:block; font-weight:400; font-size:.72rem; color:var(--faint); }
+  /* Not scoped to a cell class: these labels sit under a name in the depth
+     chart too, and inline they read as "Deshaun Watson70.0%". */
+  small.sublabel { display:block; font-weight:400; font-size:.72rem; color:var(--faint); }
   .rk { display:inline-block; min-width:2.6em; margin-left:.35em; font-size:.72rem; font-weight:500; color:var(--faint); text-align:right; }
   .tier-top .rk, .tier-top { color:var(--good); }
   .tier-bottom .rk, .tier-bottom { color:var(--bad); }
@@ -549,27 +551,38 @@
   {% endfor %}
 
   <h3>Depth chart</h3>
+  <p class="sub">As the club lists it. The figure under a name is his share of that unit's snaps, so a second-teamer who is really playing shows it.</p>
   {% for abbr in teams %}
   <h4 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h4>
+  {% for side, title in [('offense', 'Offense'), ('defense', 'Defense'), ('special', 'Special teams')] %}
+  {% set rows = depth[abbr] | selectattr('side', 'equalto', side) | list %}
+  {% if rows %}
   <div class="scroll">
-    <table>
-      <thead><tr><th class="l">Unit</th><th class="l">Slot</th><th class="l">Listed, in order</th></tr></thead>
+    <div class="caption">{{ title }}</div>
+    <table class="chart">
+      <thead><tr><th class="l">Pos</th><th class="l">1st</th><th class="l">2nd</th><th class="l">3rd</th><th class="l">4th</th></tr></thead>
       <tbody>
-        {% for row in depth[abbr] %}
-        <tr><td class="l metric">{{ row.label }}</td><td class="l">{{ row.slot_name or row.slot }}</td>
+        {% for row in rows %}
+        <tr>
+          <td class="l metric" title="{{ row.slot_name }}">{{ row.slot|upper }}</td>
+          {% for rank in [1, 2, 3, 4] %}
+          {% set p = row.by_rank.get(rank) %}
           <td class="l">
-            {%- for p in row.players %}
-            {{ p.name }}{% if p.share is not none and not missing(p.share) %} <span class="rk">{{ fmtv(p.share, 'pct') }}</span>{% endif %}
-            {%- if p.status %} {{ status_chip(p.status) }}{% endif %}
-            {%- if p.change and p.change != 'unchanged' %} <span class="chip even">{{ p.change }}</span>{% endif %}
-            {%- if not loop.last %} · {% endif %}
-            {%- endfor %}
+            {%- if p -%}
+            {{ p.name }}
+            {%- if p.status %} {{ status_chip(p.status) }}{% endif -%}
+            {%- if p.change and p.change != 'unchanged' %} <span class="chip even">{{ p.change }}</span>{% endif -%}
+            {%- if p.share is not none and not missing(p.share) %}<small class="sublabel">{{ fmtv(p.share, 'pct0') }}</small>{% endif -%}
+            {%- else -%}<span class="lg">–</span>{%- endif -%}
           </td>
+          {% endfor %}
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% endif %}
+  {% endfor %}
   {% if data.depth_flags[abbr] is not none and data.depth_flags[abbr]|length %}
   <p class="sub">Chart against snaps: {% for row in data.depth_flags[abbr].itertuples() %}{{ row.player }} ({{ row.flag }}, {{ fmtv(row.share, 'pct') }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% endif %}
