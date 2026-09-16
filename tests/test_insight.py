@@ -562,3 +562,16 @@ def test_before_kickoff_the_sample_note_says_so():
     text = notes.sample_sentence(game=_Game(), played={"CLE": 0, "JAX": 0},
                                  teams=("CLE", "JAX"))
     assert "neither club has played" in text and "zero games" not in text
+
+
+def test_a_designation_reads_as_english_after_a_name():
+    """"Dillon Gabriel injured reserve" was on the page, and the bucket name
+    "doubtful" was printed for a player the report listed as questionable."""
+    assert notes.STATUS_PHRASES["injured reserve"] == "on injured reserve"
+    named = notes._designations([("Dillon Gabriel", "Injured Reserve", 0.0)],
+                                fallback="out")
+    assert named == ["Dillon Gabriel on injured reserve"]
+    # The official status wins over the bucket the report sorted him into.
+    uncertain = notes._designations([("Jacob Parrish", "Questionable", 0.65)],
+                                    fallback="doubtful", with_chance=True)
+    assert uncertain == ["Jacob Parrish questionable (65% to play)"]

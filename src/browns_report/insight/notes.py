@@ -158,19 +158,53 @@ def player_sentence(finding: Finding, ledger: voice.Ledger) -> str:
                    })
 
 
+# A designation as it reads after a player's name. Most stand alone; the list
+# placements need a preposition, and "Dillon Gabriel injured reserve" does not
+# read as English.
+STATUS_PHRASES = {
+    "out": "out",
+    "doubtful": "doubtful",
+    "questionable": "questionable",
+    "injured reserve": "on injured reserve",
+    "ir": "on injured reserve",
+    "pup": "on the physically-unable-to-perform list",
+    "nfi": "on the non-football-injury list",
+    "suspended": "suspended",
+}
+
+
+def _designations(entries, *, fallback: str, with_chance: bool = False) -> list[str]:
+    """Each man named with the designation the injury report gave him.
+
+    The official status leads, because "doubtful" and "questionable" are
+    different claims and the buckets `unit_health` sorts players into are not
+    those words. The measured chance of playing rides along where it says
+    something the label does not.
+    """
+    said = []
+    for entry in entries or []:
+        player, status, chance = entry
+        raw = (status or fallback).strip().lower()
+        word = STATUS_PHRASES.get(raw, raw)
+        if with_chance and chance is not None:
+            said.append(f"{player} {word} ({fmt.pct(chance, 0)} to play)")
+        else:
+            said.append(f"{player} {word}")
+    return said
+
+
 def health_sentence(finding: Finding, ledger: voice.Ledger) -> str:
     unit = finding.detail["unit"]
     club = finding.club
     phrase = ledger.describe("availability", finding.band_value,
                              subject=finding.subject, aspect=finding.aspect)
     label = g.lower_first(unit.label)
-    # Each man keeps his own designation. Listing a doubtful player under
-    # "missing" tells the reader the injury report does not.
-    who = []
-    if finding.detail.get("missing"):
-        who.append(f"{g.oxford_capped(finding.detail['missing'], 3)} out")
-    if finding.detail.get("doubtful"):
-        who.append(f"{g.oxford_capped(finding.detail['doubtful'], 2)} doubtful")
+    out = _designations(finding.detail.get("missing"), fallback="out")
+    uncertain = _designations(finding.detail.get("doubtful"), fallback="uncertain",
+                              with_chance=True)
+    who = [part for part in (g.oxford_capped(out, 2, noun="more") if out else "",
+                             g.oxford_capped(uncertain, 2, noun="more") if uncertain else "")
+           if part]
     return _render("health", ledger, subject=finding.subject, aspect=finding.aspect,
                    fields={
                        "club": club,

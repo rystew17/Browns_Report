@@ -442,9 +442,16 @@ def health_findings(unit_health: dict, teams: Iterable[str], *,
                 subject=f"{team} {unit.label}", kind="health", aspect=unit.unit,
                 label=unit.label, value=availability, kind_of_value="pct",
                 scale="availability", band_value=availability, club=team,
+                # Each man carries his own official designation and his
+                # measured chance of playing. `UnitHealth.doubtful` is a
+                # bucket meaning "uncertain", not the NFL status of the same
+                # name, and printing the bucket called a Questionable player
+                # doubtful -- which the injury report does not.
                 detail={"unit": unit, "team": team,
-                        "missing": [p.player for p in unit.missing],
-                        "doubtful": [p.player for p in unit.doubtful]}))
+                        "missing": [(p.player, p.status, p.probability)
+                                    for p in unit.missing],
+                        "doubtful": [(p.player, p.status, p.probability)
+                                     for p in unit.doubtful]}))
     # Worst availability first, and capped per club so one ravaged team cannot
     # take every line and leave the opponent unmentioned.
     return _worst_first_per_club(found, BUDGET["health"])

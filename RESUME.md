@@ -549,3 +549,17 @@ Both builds are worth repeating after any change to the voice:
 
     browns-report build --game-id 2026_01_CLE_JAX --as-of 2026-09-12T12:00-04:00 --no-live
     browns-report build --game-id 2026_03_CAR_CLE --no-live
+
+## The injury designation is not the bucket
+
+`UnitHealth.missing` and `.doubtful` are buckets keyed on the measured chance
+of playing (under 0.5, and 0.5 to 0.95). They are **not** the NFL designations
+of the same names, and printing the bucket put "Jacob Parrish doubtful (65% to
+play)" on the page -- while the glossary says a doubtful player plays under 1%
+of the time and a questionable one about two thirds. Parrish was questionable.
+
+Health notes now carry each man's official `status` and his measured play
+rate, which is the most distinctive thing the injury read-out knows and was
+not reaching prose at all. `notes.STATUS_PHRASES` makes a designation read as
+English after a name: "Dillon Gabriel on injured reserve", not "Dillon Gabriel
+injured reserve".
