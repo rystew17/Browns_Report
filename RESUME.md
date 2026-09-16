@@ -599,3 +599,15 @@ Profiles and "Situations and drives" on a unit page. `voice.Ledger.remember`
 records finished sentences and `notes._render` steps to another frame rather
 than repeat one. Determinism survives it: two builds with a pinned cutoff
 still differ on one line, the generation stamp.
+
+## scripts/read_notes.py
+
+Prints every written sentence grouped by the block it sits in -- which is how
+a reader meets them -- and lints for the mechanical faults that have actually
+reached a built page. Exits non-zero when it finds any, so it can gate a build.
+
+    python scripts/read_notes.py                    # every file in out/
+    python scripts/read_notes.py out/2026-09-20_CLE-at-TB.html
+
+The word-repetition rule is per sentence, not per paragraph: the game note is
+several sentences and each may legitimately say "against a league +0.068".
