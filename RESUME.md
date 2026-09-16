@@ -968,3 +968,36 @@ returned `{"ran": null}` on a Wednesday.
 
 Unverified until deployed: build time and memory through the bucket mount on
 Cloud Run, and that request-based CPU keeps a phone-started build running.
+
+## Stage 9 -- deployed (2026-09-16), and what the first day found
+
+Live at `https://browns-report-7my4623nmq-uc.a.run.app` (token-gated), revision
+00005, private bucket `browns-report-ham-and-frank-67` seeded (357 MB),
+scheduler `browns-report-tick` enabled. Cloud Scheduler API was enabled for the
+project during deploy. A cloud build takes about 45 seconds.
+
+* **First deploy went up with no token.** `deploy.cmd` quoted the interpreter
+  inside `for /f` usebackq backticks; cmd mangled it, the token came back empty
+  and the script carried on. The service answered anyone for ~10 minutes
+  (brand new, nothing ran). Token set on the service and scheduler; both scripts
+  now refuse to deploy without one. Redeploys pass `TOKEN=` in the environment
+  until the user adds `ACCESS_TOKEN` to `.env`.
+* **A live build hid its own snapshot.** Cutoff fixed at build start, snapshot a
+  minute later, read "at or before cutoff": 5 credits, 229 prices, none shown and
+  no prop-ledger rows. Live builds now read to `now`; rebuilds still stop at the
+  cutoff. The next build reused the snapshot (0 credits) and wrote the ledger.
+* **One line per player and market.** Two books at different lines gave two rows
+  (one game counted twice when graded). Now the most-preferred book's evenly
+  priced main line only: 31 rows became 23.
+* **Props table crashed on first real render** -- `stamp` is a Jinja filter, not
+  a global; nothing had rendered the table. The network render fixture now seeds
+  a snapshot.
+* **Analysis as cards** (user, 2026-09-16: bullets "can easily be passed over as
+  sub-context / methods"). Every note block is a `.read` card: label, optional
+  subheadings where two note lists belong together, paragraphs at reading size.
+  `read_notes.py` and the render tests parse the cards.
+* **"Record says"** (user: CLE +8.5 showed Model 69.6%, Needs 52.8%, verdict No
+  citing 49.1% -- "I don't follow"). The decision number is now shown: for a
+  spread the held-out cover rate of the model's side at that gap (or its
+  complement), for totals and moneylines the book's belief (the market beat the
+  model held out). The reason names model, record and break-even in one sentence.
