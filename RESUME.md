@@ -345,3 +345,33 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
   breaks ties only among players with no snaps at all. The offensive line is
   the regression test: five starters near 100% must still take five different
   slots rather than stacking one.
+
+## Stage 6: the written notes
+
+* Three modules, wired in `render_html._notes`: `insight.voice` holds the
+  wording, `insight.findings` decides what is worth saying, `insight.notes`
+  says it. Nothing is generated -- every rank and rate in a sentence is the
+  one printed in the table beside it, so the two can never disagree.
+* **Selection is the hard half, and it is explicit.** A figure is remarked on
+  only when it sits within `RANK_EDGE` (6) of either end of the league, and
+  each subject keeps at most `BUDGET` findings. With forty metrics per team
+  something always looks remarkable, so scanning them all and reporting the
+  extreme reports noise.
+* `Finding.distance` is **symmetric** about the middle of the league: 1st and
+  32nd are equally far, so a team's best and worst figures compete for the
+  same budget on equal terms. Ties break on the metric name, so the order
+  never depends on the order metrics were computed in.
+* **The picker must not use Python's `hash`.** String hashing is salted per
+  process, so the same report would word itself differently on every run;
+  `voice.pick` uses `zlib.crc32`. There is a test that runs the picker in a
+  fresh interpreter twice and compares.
+* Wording gotchas found by reading the built page, each now pinned by a test:
+  `label.lower()` turned "EPA per target" into "epa per target" (`_phrase`
+  leaves a leading acronym alone); `fmt.worth` signs toward the offense, so a
+  defense's edge printed as "worth -7.5 pts/game" for the side that gained it
+  (`_worth_unsigned`, since the sentence names the holder); and the unit
+  labels run singular ("Quarterback") and plural ("Receivers") alike, so the
+  health caveat carries no verb at all.
+* `view.player_tables` publishes `headline_key` and `headline_kind`.
+  `findings.player_findings` used to reach for `columns[1]`, which stopped
+  being the headline rate once the counting columns moved in front.

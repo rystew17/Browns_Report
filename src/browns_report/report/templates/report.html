@@ -140,6 +140,9 @@
 
   ol.watch { margin:var(--sp-2) 0; padding-left:1.3rem; }
   ol.watch li { margin:.35rem 0; max-width:80ch; }
+  .note p { margin:0 0 .55rem; } .note p:last-child { margin-bottom:0; }
+  ul.notes { margin:var(--sp-2) 0 var(--sp-3); padding-left:1.2rem; }
+  ul.notes li { margin:.4rem 0; max-width:95ch; }
 
   .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:var(--sp-2) var(--sp-4); background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3) var(--sp-4); margin:var(--sp-2) 0; }
   .facts div { font-size:.84rem; } .facts b { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
@@ -396,6 +399,11 @@
     {{ team }} ({{ games_played[team].season }} game{{ '' if games_played[team].season == 1 else 's' }}): {{ share_text(team) }}.
     {{ opp }} ({{ games_played[opp].season }} game{{ '' if games_played[opp].season == 1 else 's' }}): {{ share_text(opp) }}.
     {{ last_year }}'s share shrinks every week and is gone once a team has played {{ fade_games }}. Each season's rate is first pulled toward league average by how little supports it, so two red-zone trips do not rank a team last. Raw {{ this_year }} and {{ last_year }} figures sit beside the weighted ones on every page.</p>
+  {% if game_note %}
+  <div class="note">
+    {% for paragraph in game_note %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+  {% endif %}
   <div class="strip">{{ record_card(team) }}{{ record_card(opp) }}</div>
 
   <h3>Team stats</h3>
@@ -496,6 +504,11 @@
 
   <h2 class="section">{{ advanced_title }}</h2>
   {{ matchup_table(board[offense], offense, defense) }}
+  {% if unit_notes[offense] %}
+  <ul class="notes">
+    {% for sentence in unit_notes[offense] %}<li>{{ sentence }}</li>{% endfor %}
+  </ul>
+  {% endif %}
 
   {% for key, title, rows in units[offense] %}
   <h3>{{ title }}</h3>
@@ -710,6 +723,11 @@
   <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Totals are the counting line as published. Rates are computed from the play rows and carry their rank against everyone at the position who has done enough work to be ranked — so a figure reads as good or bad, not just as a number. Next Gen Stats figures appear only for players who met NGS's own qualifier; a dash means no source carries it, never zero.</p>
   {% for abbr in teams %}
   <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
+  {% if player_notes[abbr] %}
+  <ul class="notes">
+    {% for sentence in player_notes[abbr] %}<li>{{ sentence }}</li>{% endfor %}
+  </ul>
+  {% endif %}
   {% for table in players[abbr] %}
   {{ player_table(table, abbr) }}
   {% endfor %}

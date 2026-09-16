@@ -17,6 +17,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 
+from browns_report.insight import findings as findings_mod
 from browns_report.metrics import blend, coaching, plays, results, shrink
 from browns_report.metrics import injury_base_rates as rates_mod
 # Aliased: `depth_rows` builds a local list called `players`.
@@ -458,6 +459,11 @@ def player_tables(data, club: str, window: str = "season") -> list[dict[str, Any
 
         columns = list(spec["counting"]) + list(spec["rates"])
         counting_keys = {column for column, *_ in spec["counting"]}
+        # The headline is the figure the percentile is computed on, and the
+        # written notes need its key, not just its label -- reaching for
+        # `columns[1]` guessed wrong once the counting columns moved in front.
+        headline_spec = spec["rates"][0] if spec["rates"] else spec["counting"][0]
+        headline, headline_label, headline_kind = headline_spec[:3]
         rows = []
         for card in group:
             sources = {"rate": by_rate.get(str(card.gsis_id)),
@@ -484,17 +490,16 @@ def player_tables(data, club: str, window: str = "season") -> list[dict[str, Any
                     "rank": None if _number(rank) is None else int(rank),
                     "of": None if _number(of) is None else int(of),
                 }
-            headline = spec["rates"][0][0] if spec["rates"] else spec["counting"][0][0]
             pct_row = percentiles.get(str(card.gsis_id))
             rows.append({
                 "player": card.player, "status": card.status, "elevated": card.elevated,
                 "unit": card.unit, "values": values, "cells": cells,
                 "percentile": None if pct_row is None else pct_row.get(f"{headline}_pct"),
             })
-        headline_label = (spec["rates"][0][1] if spec["rates"] else spec["counting"][0][1])
         tables.append({"key": key, "title": spec["title"], "columns": columns,
                        "counting": spec["counting"], "rates": spec["rates"],
-                       "rows": rows, "headline": headline_label})
+                       "rows": rows, "headline": headline_label,
+                       "headline_key": headline, "headline_kind": headline_kind})
     return tables
 
 
@@ -733,6 +738,13 @@ def glossary() -> dict[str, str]:
                           "less than 35% of his unit's snaps, or a player at or above that share who "
                           "is not listed first anywhere. Clubs publish depth charts and let them "
                           "drift; snaps are what happened.",
+        "notes": f"The written notes are assembled from figures already on the page, never "
+                 f"generated -- every rank and rate in a sentence is the one printed beside it. "
+                 f"A figure is remarked on only when it sits within {findings_mod.RANK_EDGE} of "
+                 f"either end of the league, and each subject keeps at most "
+                 f"{findings_mod.BUDGET['team']} of them: with forty metrics per team something "
+                 f"always looks remarkable, so reporting the most extreme reports noise. The "
+                 f"wording varies so a page does not read like a form letter; the claim does not.",
         "rank": "The small grey number beside a figure is its rank, 1 best: among all 32 teams, or "
                 "among the players at that position who cleared the workload minimum. Cells are "
                 "tinted by where that rank falls in its own field -- strongest for the top and bottom "

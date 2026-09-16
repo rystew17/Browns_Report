@@ -15,6 +15,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from browns_report.config import REPO_ROOT
+from browns_report.insight import findings, notes
 from browns_report.metrics import blend, matchups
 from browns_report.report import format as fmt
 from browns_report.report import view
@@ -75,6 +76,37 @@ def output_path(bundle, output_dir: Path) -> Path:
     return output_dir / f"{game.gameday}_{game.away}-at-{game.home}.html"
 
 
+def _notes(game, data, teams, board, profile, player_tables) -> dict:
+    """The written notes, built from the rows and matchups the tables print.
+
+    Nothing is generated. `insight.findings` decides what is worth saying --
+    only figures near an end of the league, and only a few per subject -- and
+    `insight.notes` says it using figures already on the page, so a sentence
+    and the table beside it can never disagree.
+    """
+    rows = [row for _, groups in profile for _, group_rows in groups for row in group_rows]
+    team_found = {club: findings.team_findings(rows, club) for club in teams}
+    unit_found = {offense: findings.unit_findings(board[offense]) for offense in teams}
+    every_matchup = findings.unit_findings([m for ms in board.values() for m in ms])
+    # The page already explains the blend directly above this note, so the
+    # caveat paragraph carries what that paragraph does not: the sample it all
+    # rests on.
+    played = {club: len(data.windows["season"].games.get(club, [])) for club in teams}
+    counted = ", ".join(f"{club} {played[club]} game" + ("" if played[club] == 1 else "s")
+                        for club in teams)
+    weighted = (f"Read it against the sample: {counted} into {game.season}, so "
+                f"{game.season - 1} still carries weight in every weighted figure.")
+    return {
+        "game_note": notes.game_note(
+            game=game, records=data.records, team_findings_by_club=team_found,
+            matchup_findings=every_matchup, health=data.unit_health,
+            weighted_note=weighted),
+        "unit_notes": {offense: notes.unit_notes(unit_found[offense]) for offense in teams},
+        "player_notes": {club: notes.player_notes(
+            findings.player_findings(player_tables[club], club)) for club in teams},
+    }
+
+
 def render(bundle, data, *, output_dir: Path) -> Path:
     game = bundle.game
     teams = (game.team, game.opponent)
@@ -83,12 +115,15 @@ def render(bundle, data, *, output_dir: Path) -> Path:
         for offense, defense in (teams, teams[::-1])
     }
     watch = matchups.what_to_watch([m for ms in board.values() for m in ms])
+    profile = view.profile_sections(data.windows, teams)
+    player_tables = {club: view.player_tables(data, club) for club in teams}
+    written = _notes(game, data, teams, board, profile, player_tables)
 
     html = build_environment().get_template("report.html").render(
         bundle=bundle, data=data, game=game, teams=teams,
         board=board, watch=watch,
         st_edge=matchups.special_teams_edge(data.windows, teams),
-        profile=view.profile_sections(data.windows, teams),
+        profile=profile,
         advanced_title=view.ADVANCED,
         key_stats=view.rows_for(data.windows, teams, view.KEY_STATS),
         summary=view.rows_for(data.windows, teams, view.SUMMARY_METRICS),
@@ -100,7 +135,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                for offense, defense in (teams, teams[::-1])},
         match_keys=["weighted", "shrunk", *view.keys_for(view.KEY_STATS), "matchup", "worth",
                     *[spec.metric for spec in matchups.UNIT_MATCHUPS], "st_oa_per_game",
-                    "pythagorean", "rank"],
+                    "pythagorean", "rank", "notes"],
         profile_keys=["weighted", "shrunk", *view.keys_for(*[specs for _, groups in view.PROFILE_SECTIONS
                                                    for _, specs in groups]), "rank"],
         unit_keys=["weighted", "shrunk", *view.keys_for(view.UNIT_STATS[2],
@@ -112,7 +147,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                                      data.depth_moves.get(club), data.injuries.get(club))
                for club in teams},
         health_keys=["unit_health", "play_rate", "depth_movement", "depth_vs_usage"],
-        players={club: view.player_tables(data, club) for club in teams},
+        players=player_tables, **written,
         player_keys=["cards", "player_sources", "percentile"],
         play_rate=lambda status, practice: matchup_play_rate(bundle, status, practice),
         games_played={team: view.games_played(data.windows, team) for team in teams},
