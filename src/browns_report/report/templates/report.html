@@ -526,6 +526,7 @@
   {% for key, title, rows in units[offense] %}
   <h3>{{ title }}</h3>
   {{ unit_table(rows, offense, defense) }}
+  {{ note_list(unit_stat_notes.get((offense, key))) }}
 
   {% if key == 'pass' %}
   <div class="pair">

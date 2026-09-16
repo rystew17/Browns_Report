@@ -475,3 +475,26 @@ glossary at all:
 
 Every glossary entry interpolates the constant it describes, so neither can
 drift again. `notes` is now listed on every page that carries notes.
+
+## Coverage and repetition, measured
+
+The report went from 14 written sentences to 60 in this pass, with every
+block carrying analysis:
+
+| Block | What it says |
+|---|---|
+| Matchup | three-paragraph game note, and the projection when Stage 7 fills it |
+| Team Profiles | a contrast per club, then a note per section |
+| Offense v Defense (x2) | the matchup notes, then a note per unit section |
+| Depth & Unit Health | short-handed units, then chart-versus-snaps |
+| Special Teams | the phases actually worth field position |
+| Player Appendix | a note per notable player, per club |
+
+Measured on the week 2 build: 58 distinct phrasings across 75 uses, and no
+two identical sentences anywhere on the page. `scratchpad/dump_notes.py`
+prints every sentence grouped by block and reports both numbers; run it after
+any change to the voice.
+
+The negative bands carry the most vocabulary on purpose. A 0-1 team lands in
+them repeatedly, so "poor", "below" and "worst" have roughly twice the
+phrasings of the flattering bands.

@@ -108,7 +108,7 @@ def _disambiguated(rows: list) -> list:
     return out
 
 
-def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
+def _notes(game, data, teams, board, profile, player_tables, st_rows, units) -> dict:
     """Every written note on the page, from the rows the tables print.
 
     Nothing is generated. `insight.findings` decides what is worth saying --
@@ -146,6 +146,13 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
     written["unit_notes"] = {
         offense: notes.unit_notes(findings.unit_findings(board[offense]), ledger)
         for offense in teams}
+    # One note per section of each unit page, so the tables there are read for
+    # the reader rather than merely printed.
+    written["unit_stat_notes"] = {
+        (offense, key): [notes.team_sentence(finding, ledger)
+                         for finding in findings.unit_stat_findings(rows, offense, defense)]
+        for offense, defense in (teams, teams[::-1])
+        for key, _, rows in units[offense]}
     written["st_notes"] = notes.special_teams_notes(
         findings.special_teams_findings(st_rows, teams), ledger)
     written["health_notes"] = notes.health_notes(health_found, ledger)
@@ -174,7 +181,9 @@ def render(bundle, data, *, output_dir: Path) -> Path:
     profile = view.profile_sections(data.windows, teams)
     player_tables = {club: view.player_tables(data, club) for club in teams}
     st_rows = view.rows_for(data.windows, teams, view.SPECIAL_TEAMS_ROWS)
-    written = _notes(game, data, teams, board, profile, player_tables, st_rows)
+    units = {offense: view.unit_rows(data.windows, offense, defense)
+             for offense, defense in (teams, teams[::-1])}
+    written = _notes(game, data, teams, board, profile, player_tables, st_rows, units)
 
     html = build_environment().get_template("report.html").render(
         bundle=bundle, data=data, game=game, teams=teams,
@@ -188,8 +197,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
         unit_stats={offense: view.unit_rows(data.windows, offense, defense,
                                             sections=(view.UNIT_STATS,))[0][2]
                     for offense, defense in (teams, teams[::-1])},
-        units={offense: view.unit_rows(data.windows, offense, defense)
-               for offense, defense in (teams, teams[::-1])},
+        units=units,
         match_keys=["weighted", "shrunk", *view.keys_for(view.KEY_STATS), "matchup", "worth",
                     *[spec.metric for spec in matchups.UNIT_MATCHUPS], "st_oa_per_game",
                     "pythagorean", "rank", "notes", "projection"],

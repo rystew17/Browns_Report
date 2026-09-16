@@ -101,16 +101,20 @@ TEAM_RANK = Scale("team_rank", "at_most", (
     (25, "below", (
         "below average", "a little worse than most", "on the wrong side of average",
         "short of the league norm", "slightly below the league",
-        "a touch worse than most",
+        "a touch worse than most", "a shade below the norm",
+        "modestly below average", "on the weaker side of the middle",
     )),
     (29, "poor", (
         "poor", "clearly below average", "well short of the league",
-        "badly below the norm", "some way below average",
+        "badly below the norm", "some way below average", "distinctly poor",
+        "a long way below the middle", "struggling here", "well adrift",
     )),
     (33, "worst", (
         "among the worst in the league", "close to the bottom",
         "one of the league's worst", "at the bottom of the league",
         "as bad as it gets", "near the foot of the league",
+        "about as poor as it gets", "down among the very worst",
+        "rock bottom", "as weak as anyone",
     )),
 ))
 
@@ -119,19 +123,26 @@ TEAM_RANK = Scale("team_rank", "at_most", (
 TEAM_VERDICT = Scale("team_verdict", "at_most", (
     (3, "elite", (
         "a genuine strength", "a real strength", "a clear plus",
-        "one of this team's best things",
+        "a standout",
     )),
     (8, "strong", ("a plus", "a strength", "a clear advantage", "a solid plus")),
     (13, "above", ("a mild plus", "a small advantage", "a slight edge")),
     (20, "middling", (
         "neither a strength nor a weakness", "a non-factor",
-        "neither here nor there for this team",
+        "neither an asset nor a drag",
     )),
-    (25, "below", ("a modest weakness", "a small drag", "a minor problem")),
-    (29, "poor", ("a real weakness", "a problem", "a genuine drag")),
+    (25, "below", (
+        "a modest weakness", "a small drag", "a minor problem",
+        "a mild soft spot", "a slight drag",
+    )),
+    (29, "poor", (
+        "a real weakness", "a problem", "a genuine drag", "a sore spot",
+        "a persistent hole", "a serious shortcoming",
+    )),
     (33, "worst", (
-        "a glaring weakness", "a severe weakness", "this team's worst trait",
-        "an outright liability",
+        "a glaring weakness", "a severe weakness", "a crippling weakness",
+        "an outright liability", "the sorest spot on the roster",
+        "a gaping hole", "a chronic failing",
     )),
 ))
 

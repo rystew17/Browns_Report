@@ -446,3 +446,13 @@ def test_a_club_is_never_called_a_weakness():
                                           "a problem", "an outright")), phrase
     for template in voice.TEAM_TEMPLATES:
         assert template.index("{subject}") < template.index("{phrase}"), template
+
+
+def test_no_phrasing_names_the_subject_its_frame_supplies():
+    """A frame appends "for CLE", so a phrasing carrying its own possessive
+    produced "points per drive is this team's worst trait for CLE"."""
+    for scale in voice.SCALES.values():
+        for _, name, phrasings in scale.bands:
+            for phrase in phrasings:
+                assert "this team" not in phrase, f"{scale.key}/{name}: {phrase}"
+                assert "the team" not in phrase, f"{scale.key}/{name}: {phrase}"

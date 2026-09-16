@@ -235,6 +235,33 @@ def section_findings(rows, teams: Iterable[str], *, window: str = "blend",
     return rank_and_trim(found, "section", budget=budget)
 
 
+def unit_stat_findings(unit_rows, offense: str, defense: str, *,
+                       window: str = "blend", edge: int = RANK_EDGE,
+                       budget: int | None = None) -> list[Finding]:
+    """What stands out in one section of a unit page.
+
+    A unit row carries the same metric twice -- what the offense does with it
+    and what the defense it meets gives up -- so the defense's half is labelled
+    "allowed". Without that the two produce identical sentences about opposite
+    units, which is the bug `render_html._disambiguated` fixes for the profile
+    rows.
+    """
+    found: list[Finding] = []
+    for row in unit_rows:
+        for team, cells, suffix in ((offense, row.offense, ""),
+                                    (defense, row.defense, " allowed")):
+            cell = cells.get(window)
+            if cell is None or cell.rank is None or cell.value is None:
+                continue
+            if cell.teams and (cell.rank <= edge or cell.rank > cell.teams - edge):
+                found.append(Finding(
+                    subject=team, kind="section", aspect=f"{row.metric}{suffix}",
+                    label=f"{row.label}{suffix}", value=cell.value,
+                    kind_of_value=row.kind, scale="team_rank",
+                    rank=cell.rank, teams=cell.teams, club=team))
+    return rank_and_trim(found, "section", budget=budget)
+
+
 # ---------------------------------------------------------------------------
 # Unit matchups
 # ---------------------------------------------------------------------------
