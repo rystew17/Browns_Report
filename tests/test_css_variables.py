@@ -31,6 +31,27 @@ def test_the_check_sees_a_real_palette():
     assert "--ink" in names and "--accent" in names
 
 
+def _hex(css: str, token: str) -> tuple[int, int, int]:
+    value = re.search(rf"{token}\s*:\s*#([0-9a-f]{{6}})", css).group(1)
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def test_the_good_and_bad_tints_stay_apart_without_green_vs_red():
+    """Good is red and bad is blue, never green and red.
+
+    The reader is red-green colorblind, so the two ends must differ on
+    something other than the red-green axis. That vision keeps the blue
+    channel, so a red/blue scale stays readable where any green/red pair
+    collapses. Two earlier palettes failed here: near-white tints (#edf6f1 /
+    #fceeec), then a light peach that still read as green.
+    """
+    css = TEMPLATE.read_text(encoding="utf-8")
+    for good, bad in (("--t-good", "--t-poor"), ("--t-elite", "--t-worst"),
+                      ("--good-bg", "--bad-bg")):
+        blue_gap = abs(_hex(css, good)[2] - _hex(css, bad)[2])
+        assert blue_gap >= 25, f"{good} and {bad} differ by {blue_gap} on blue alone"
+
+
 def test_every_referenced_variable_is_declared():
     known = declared()
     missing = {

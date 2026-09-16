@@ -18,8 +18,18 @@
     --border:#e2dcd4; --border-hi:#cbc1b4;
     --ink:#1d160f; --muted:#5f554b; --faint:#6b6156;
     --accent:#311d00; --accent-2:#d9480f;
-    --good:#0f6b41; --good-bg:#e3f1e9; --bad:#b42318; --bad-bg:#fbe7e4;
+    /* Red is good/hot and blue is bad/cold -- the Guardians report's scale,
+       carried over so both reports read the same way. The reader is red-green
+       colorblind: red against blue separates on the blue channel, which that
+       vision keeps, where any green/red pair collapses. Earlier attempts
+       failed here twice, as near-white tints (#edf6f1 / #fceeec) and again as
+       a light peach that still read as green. */
+    --good:#d22d49; --good-bg:#f7d9d3; --bad:#325aa8; --bad-bg:#dce6f3;
     --even:#6b6156; --even-bg:#efebe6;
+    /* Five steps: solid at the extremes, mid-tone either side, plain through
+       the middle. Guardians' --great/--gd/--poor/--bad-p, unchanged. */
+    --t-elite:#d22d49; --t-good:#e8896a; --t-poor:#7aa0c4; --t-worst:#325aa8;
+    --t-strong-ink:#fff;
     --cle:#311d00; --opp:#35495c;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -30,7 +40,10 @@
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; padding:0 var(--sp-4) 4rem; background:var(--bg); color:var(--ink);
          font:14px/1.5 var(--sans); -webkit-font-smoothing:antialiased; }
-  .wrap { max-width:1180px; margin:0 auto; }
+  /* Wide on purpose: the appendix tables carry fourteen columns, and a
+     1180px cage forced them to scroll on a monitor with room to spare.
+     Prose blocks cap their own measure separately. */
+  .wrap { max-width:1600px; margin:0 auto; }
   .num, td.n, th.n { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
 
   /* ---------- masthead ---------- */
@@ -62,9 +75,11 @@
 
   /* ---------- tables ---------- */
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; background:var(--box); border:1px solid var(--border); border-radius:var(--radius); }
-  table { border-collapse:collapse; width:100%; font-size:.84rem; }
-  th, td { padding:.45rem .6rem; border-bottom:1px solid var(--border); vertical-align:middle; }
-  thead th { background:var(--panel); font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:700; white-space:nowrap; }
+  table { border-collapse:collapse; width:100%; font-size:.86rem; }
+  th, td { padding:.55rem .6rem; border-bottom:1px solid var(--border); vertical-align:middle; line-height:1.4; }
+  /* Headers wrap. Holding "Yards per attempt" on one line set the column's
+     minimum width and pushed the whole table into a scrollbar. */
+  thead th { background:var(--panel); font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:700; line-height:1.25; vertical-align:bottom; }
   thead th.group { text-align:center; border-left:1px solid var(--border-hi); }
   thead th.lead { color:var(--ink); }
   tbody tr:last-child td { border-bottom:none; }
@@ -75,10 +90,28 @@
   td.raw { color:var(--muted); font-size:.78rem; }
   /* Not scoped to a cell class: these labels sit under a name in the depth
      chart too, and inline they read as "Deshaun Watson70.0%". */
-  small.sublabel { display:block; font-weight:400; font-size:.72rem; color:var(--faint); }
-  .rk { display:inline-block; min-width:2.6em; margin-left:.35em; font-size:.72rem; font-weight:500; color:var(--faint); text-align:right; }
-  .tier-top .rk, .tier-top { color:var(--good); }
-  .tier-bottom .rk, .tier-bottom { color:var(--bad); }
+  small.sublabel { display:block; font-weight:400; font-size:.72rem; color:var(--faint); margin-top:.2rem; line-height:1.35; }
+  .rk { display:inline-block; min-width:2.1em; margin-left:.35em; font-size:.72rem; font-weight:600; color:var(--faint); text-align:right; }
+  /* Five steps, so first and eighth do not read alike. The tints stay light
+     enough to keep tabular numerals legible on top of them. */
+  /* The extremes are solid fills, so they carry their own ink rather than the
+     page's. The two mid steps stay light enough for the ordinary text color. */
+  td.t-elite, dd.t-elite { background:var(--t-elite); color:var(--t-strong-ink); font-weight:650; }
+  td.t-good,  dd.t-good  { background:var(--t-good); }
+  td.t-poor,  dd.t-poor  { background:var(--t-poor); }
+  td.t-worst, dd.t-worst { background:var(--t-worst); color:var(--t-strong-ink); font-weight:650; }
+  /* The season sub-line is --faint grey, which disappears on any of the four
+     fills. On the solid ends it takes the fill's ink; on the mid-tones it
+     takes the page's, since grey-on-blue was the unreadable case. */
+  /* `.club dd small` sets --faint at the same specificity as `dd.t-worst
+     small` and is declared later, so it won: a brown sub-line on a dark blue
+     fill. These selectors outrank it on both sides. */
+  td.t-elite small, td.t-worst small,
+  .club dd.t-elite small, .club dd.t-worst small { color:var(--t-strong-ink); opacity:.82; }
+  td.t-good small, td.t-poor small,
+  .club dd.t-good small, .club dd.t-poor small { color:var(--ink); opacity:.75; }
+  .t-elite .rk, .t-worst .rk { color:var(--t-strong-ink); opacity:.85; }
+  .t-good .rk, .t-poor .rk { color:var(--ink); opacity:.7; }
   td.lg { color:var(--muted); }
 
   /* ---------- comparison strip ---------- */
@@ -87,15 +120,16 @@
   .club.cle { border-top-color:var(--cle); }
   .club h4 { margin:0; font-size:1rem; }
   .club .rec { font-size:1.6rem; font-weight:750; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-  .club dl { display:grid; grid-template-columns:1fr auto; gap:.15rem var(--sp-3); margin:var(--sp-2) 0 0; font-size:.82rem; }
-  .club dt { color:var(--muted); } .club dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
-  .club dd small { display:block; color:var(--faint); font-size:.72rem; }
+  .club dl { display:grid; grid-template-columns:1fr auto; gap:.55rem var(--sp-3); margin:var(--sp-3) 0 0; font-size:.82rem; align-items:baseline; }
+  .club dt { color:var(--muted); line-height:1.4; }
+  .club dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; line-height:1.4; padding:.2rem .45rem; border-radius:4px; }
+  .club dd small { display:block; color:var(--faint); font-size:.72rem; margin-top:.2rem; line-height:1.35; }
 
   /* ---------- matchup board ---------- */
   .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:var(--sp-2); margin:var(--sp-2) 0 var(--sp-4); }
   .mu { background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-1); }
   .mu .t { font-weight:700; font-size:.9rem; }
-  .mu .v { display:grid; grid-template-columns:1fr auto; gap:.1rem var(--sp-2); font-size:.8rem; }
+  .mu .v { display:grid; grid-template-columns:1fr auto; gap:.35rem var(--sp-2); font-size:.8rem; line-height:1.4; }
   .mu .v span:nth-child(even) { text-align:right; font-variant-numeric:tabular-nums; }
   .chip { align-self:flex-start; font:700 .66rem/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:.3rem .45rem; border-radius:4px; }
   .chip.edge-cle { background:var(--cle); color:#fff; }
@@ -111,7 +145,12 @@
   .facts div { font-size:.84rem; } .facts b { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
 
   /* ---------- unit detail ---------- */
-  .pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:var(--sp-3); margin:var(--sp-2) 0; }
+  /* Exactly two across: these come in fours (offense and defense, this season
+     and last), and auto-fit packed three into a row and orphaned the fourth.
+     minmax(0,...) lets a wide table scroll inside its cell instead of forcing
+     the track wider than the page. */
+  .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-3); margin:var(--sp-2) 0; }
+  @media (max-width:760px) { .pair { grid-template-columns:1fr; } }
   .grid td { text-align:center; font-variant-numeric:tabular-nums; min-width:5.5rem; }
   .grid td small { display:block; font-size:.68rem; color:var(--faint); }
   .g-pos { background:var(--good-bg); } .g-neg { background:var(--bad-bg); }
@@ -245,7 +284,7 @@
       <td class="n">{{ fmtv(m.defense.value, m.spec.kind) }}<span class="rk">{{ m.defense.rank|ordinal if m.defense.rank else '' }}</span></td>
       <td class="n lg">{{ fmtv(m.league, m.spec.kind) }}</td>
       <td class="n sep">{{ fmtv(m.expectation, m.spec.kind) }}</td>
-      <td class="n lead {{ 'tier-top' if m.edge == 'offense' else ('tier-bottom' if m.edge == 'defense' else '') }}">{{ worth(m) }}</td>
+      <td class="n lead {{ worth_tier(m) }}">{{ worth(m) }}</td>
       <td class="l sep">
         {% if m.edge in ['offense', 'defense'] %}
         <span class="chip {{ 'edge-cle' if m.edge_team == team else 'edge-opp' }}">{{ m.edge_team }} {{ 'offense' if m.edge == 'offense' else 'defense' }}</span>
@@ -291,7 +330,7 @@
 </div>
 {% endmacro %}
 
-{% macro pass_grid(frame, caption) %}
+{% macro pass_grid(frame, caption, good_when_high=true) %}
 <div class="scroll">
   <div class="caption">{{ caption }}</div>
   <table class="grid">
@@ -301,7 +340,7 @@
       <tr><td class="l metric">{{ depth|capitalize }}</td>
         {% for direction in ['left', 'middle', 'right'] %}
         {% set cell = grid_cell(frame, depth, direction) %}
-        <td class="{{ grid_class(cell.epa_per_attempt, cell.attempts) }}">{{ fmtv(cell.epa_per_attempt, 'epa2') }}<small>{{ cell.attempts|int }} att · {{ fmtv(cell.completion_rate, 'pct') }}</small></td>
+        <td class="{{ grid_class(cell.epa_per_attempt, cell.attempts, good_when_high=good_when_high) }}">{{ fmtv(cell.epa_per_attempt, 'epa2') }}<small>{{ cell.attempts|int }} att · {{ fmtv(cell.completion_rate, 'pct') }}</small></td>
         {% endfor %}
       </tr>
       {% endfor %}
@@ -310,16 +349,17 @@
 </div>
 {% endmacro %}
 
-{% macro lane_table(frame, caption) %}
+{% macro lane_table(frame, caption, good_when_high=true) %}
 <div class="scroll">
   <div class="caption">{{ caption }}</div>
   <table>
     <thead><tr><th class="l">Lane</th><th class="n">Carries</th><th class="n">Yds/carry</th><th class="n">EPA/carry</th><th class="n">Success</th></tr></thead>
     <tbody>
       {% for r in frame.itertuples() %}
+      {% set shade = lane_class(r.epa_per_carry, r.carries, good_when_high=good_when_high) %}
       <tr><td class="l metric">{{ r.lane|capitalize }}</td><td class="n">{{ r.carries }}</td>
-        <td class="n">{{ fmtv(r.yards_per_carry, 'yards') }}</td><td class="n">{{ fmtv(r.epa_per_carry, 'epa2') }}</td>
-        <td class="n">{{ fmtv(r.success_rate, 'pct') }}</td></tr>
+        <td class="n {{ shade }}">{{ fmtv(r.yards_per_carry, 'yards') }}</td><td class="n {{ shade }}">{{ fmtv(r.epa_per_carry, 'epa2') }}</td>
+        <td class="n {{ shade }}">{{ fmtv(r.success_rate, 'pct') }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -465,14 +505,14 @@
   <div class="pair">
     {% for w in ['season', 'prior'] %}
     {{ pass_grid(data.pass_grids[(offense, 'offense', w)], offense ~ ' offense, ' ~ (this_year if w == 'season' else last_year) ~ ': EPA per attempt') }}
-    {{ pass_grid(data.pass_grids[(defense, 'defense', w)], defense ~ ' defense allowed, ' ~ (this_year if w == 'season' else last_year)) }}
+    {{ pass_grid(data.pass_grids[(defense, 'defense', w)], defense ~ ' defense allowed, ' ~ (this_year if w == 'season' else last_year), good_when_high=false) }}
     {% endfor %}
   </div>
   {% elif key == 'run' %}
   <div class="pair">
     {% for w in ['season', 'prior'] %}
     {{ lane_table(data.run_lanes[(offense, 'offense', w)], offense ~ ' runs, ' ~ (this_year if w == 'season' else last_year)) }}
-    {{ lane_table(data.run_lanes[(defense, 'defense', w)], defense ~ ' runs allowed, ' ~ (this_year if w == 'season' else last_year)) }}
+    {{ lane_table(data.run_lanes[(defense, 'defense', w)], defense ~ ' runs allowed, ' ~ (this_year if w == 'season' else last_year), good_when_high=false) }}
     {% endfor %}
   </div>
   {% endif %}
@@ -505,7 +545,7 @@
         <tr><td class="l metric">{{ row.label }}</td>
           {% for abbr in teams %}
           {% set cell = row.teams[abbr] %}
-          <td class="n sep lead {{ 'tier-bottom' if cell.availability is not none and cell.availability < 0.85 else '' }}">{{ fmtv(cell.availability, 'pct') }}</td>
+          <td class="n sep lead {{ level(cell.availability, elite=0.995, good=0.97, bad=0.90, worst=0.80) }}">{{ fmtv(cell.availability, 'pct') }}</td>
           <td class="n">{{ fmtv(cell.at_risk, 'pct') }}</td>
           <td class="l raw">
             {%- for p in cell.missing %}{{ p.player }} ({{ p.status|lower }}){% if not loop.last %}, {% endif %}{% endfor -%}
@@ -633,9 +673,14 @@
   <div class="caption">{{ abbr }} · {{ table.title }}</div>
   <table>
     <thead>
-      <tr><th class="l">Player</th>
-        {% for key, label, kind, source in table.columns %}<th class="n">{{ label }}</th>{% endfor %}
-        <th class="n">vs position</th></tr>
+      <tr><th class="l" rowspan="2">Player</th>
+        {% if table.counting %}<th class="group" colspan="{{ table.counting|length }}">Totals</th>{% endif %}
+        {% if table.rates %}<th class="group" colspan="{{ table.rates|length }}">Rates, with rank at the position</th>{% endif %}
+      </tr>
+      <tr>
+        {% for key, label, kind, source in table.counting %}<th class="n {{ 'sep' if loop.first }}">{{ label }}</th>{% endfor %}
+        {% for key, label, kind, source in table.rates %}<th class="n {{ 'sep' if loop.first }}">{{ label }}</th>{% endfor %}
+      </tr>
     </thead>
     <tbody>
       {% for row in table.rows %}
@@ -644,12 +689,15 @@
           {%- if row.status %} {{ status_chip(row.status) }}{% endif -%}
           {%- if row.elevated and not row.status %} <span class="chip even">elevated</span>{% endif -%}
         </td>
-        {# row['values'], never row.values: the latter resolves to dict.values,
-           the method, and every figure silently renders as a dash. #}
+        {# row['cells'], never row.cells: a bare attribute would resolve to a
+           dict method and render every figure as a dash. #}
         {% for key, label, kind, source in table.columns %}
-        <td class="n">{{ fmtv(row['values'][key], kind) }}</td>
+        {% set cell = row['cells'][key] %}
+        <td class="n {{ 'sep' if (loop.index0 == 0 or loop.index0 == table.counting|length) }} {{ tier(cell.rank, cell.of, true) }}">
+          {{- fmtv(cell.value, kind) -}}
+          {%- if cell.rank and cell.of %}<span class="rk">{{ cell.rank|ordinal }}</span>{% endif -%}
+        </td>
         {% endfor %}
-        <td class="n">{% if row.percentile is not none and not missing(row.percentile) %}{{ fmtv(row.percentile, 'number') }}{% else %}–{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -659,7 +707,7 @@
 
 <section class="page" id="pplayers" role="tabpanel" aria-labelledby="tab-pplayers" tabindex="0">
   <h2>Player appendix</h2>
-  <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Efficiency is computed from the play rows; tackles, sacks and kicking are counting stats as published; Next Gen Stats figures appear only for players who met NGS's own qualifier. A dash means no source carries it, never zero. "vs position" is the percentile among qualified players at the position on the group's headline figure.</p>
+  <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Totals are the counting line as published. Rates are computed from the play rows and carry their rank against everyone at the position who has done enough work to be ranked — so a figure reads as good or bad, not just as a number. Next Gen Stats figures appear only for players who met NGS's own qualifier; a dash means no source carries it, never zero.</p>
   {% for abbr in teams %}
   <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
   {% for table in players[abbr] %}
@@ -723,6 +771,7 @@
     event.preventDefault();
     selectTab(next, { focus: true });
   });
+
 </script>
 </body>
 </html>

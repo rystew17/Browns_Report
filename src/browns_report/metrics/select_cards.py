@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from browns_report.metrics.injuries import PlayerInjury, match_key
-from browns_report.metrics.units_map import UNIT_LABELS
+from browns_report.metrics.units_map import UNIT_LABELS, slot_order
 
 USAGE_THRESHOLD = 0.35
 
@@ -49,6 +49,13 @@ class Card:
 
 def _out(injury: PlayerInjury | None) -> bool:
     return injury is not None and injury.status in ("Out", "Injured Reserve")
+
+
+def _share_of(share_by_player: dict, player: str) -> float:
+    """A listed player's snap share, or -1 when he has none, so that everyone
+    who has played sorts ahead of everyone who has not."""
+    share = share_by_player.get(player)
+    return -1.0 if share is None or pd.isna(share) else float(share)
 
 
 def select(shares: pd.DataFrame, listed: pd.DataFrame, injuries: list[PlayerInjury],
@@ -90,8 +97,19 @@ def _unit_cards(unit, wanted, shares, listed, injuries, share_by_player,
                            gsis_id=gsis_by_player.get(row.player)))
         seen.add(match_key(row.player))
 
-    unit_listed = (listed[listed["unit"] == unit].sort_values(["slot", "rank"])
+    unit_listed = (listed[listed["unit"] == unit]
                    if listed is not None and not listed.empty else pd.DataFrame())
+    if not unit_listed.empty:
+        # The chart fills what usage did not, ordered by who actually plays.
+        # Chart order alone is wrong about a backfield: Cleveland lists a
+        # blocking fullback at his own slot (6 snaps), a second running back
+        # who has not played one, and a third who took 18 -- so both slot
+        # order and rank order hand the card to a man who does not carry it.
+        # Rank breaks ties only among players with no snaps at all.
+        unit_listed = unit_listed.assign(
+            _share=[_share_of(share_by_player, player) for player in unit_listed["player"]],
+            _slot=[slot_order(slot) for slot in unit_listed["slot"]],
+        ).sort_values(["_share", "rank", "_slot"], ascending=[False, True, True])
     for row in getattr(unit_listed, "itertuples", list)():
         if len(chosen) >= wanted:
             break

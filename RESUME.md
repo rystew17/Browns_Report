@@ -291,3 +291,57 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
 * The no-LLM guard covers the **whole package** (guards-report exempted its
   analysis layer; there is no such layer here).
 * Injury parsers keep raw cell text beside every normalized value.
+
+## Presentation decisions (Stage 5-6 review passes)
+
+* **The rank scale is red-good / blue-cold, not green/red.** The reader is
+  red-green colorblind. Two earlier palettes failed in his hands: near-white
+  tints (`#edf6f1` / `#fceeec`), where a bottom-ten cell read as a good one,
+  and then a teal-green/orange-red pair, where the light warm tint still read
+  as green. The scale now reuses guards-report's own values verbatim
+  (`--great #d22d49` -> `--gd #e8896a` -> plain -> `--poor #7aa0c4` ->
+  `--bad-p #325aa8`), so both reports read the same way. `--good` and `--bad`
+  drive the rank chips *and* the pass grid, so they move together. A toggle
+  for two palettes was built and then deliberately removed: one scale that
+  works beats two that need a click.
+* Five tier steps, not two. `rank_tier` bands by share of the field
+  (top/bottom tenth, then third); "top quarter vs everything else" hid the
+  difference between 1st and 8th.
+* **A rank rides inline beside its figure** (`<span class="rk">`), never
+  stacked underneath as "18th of 37" -- that doubled every row's height and
+  was rejected twice. The field size lives in the glossary instead.
+* **A counting total prints a rank only when it is top-10 AND non-zero.**
+  The rank threshold alone is not enough: one game in, most of the league is
+  tied on zero sacks, and a tie that large lands *inside* the top ten, which
+  put "0 sacks, 10th" and "0 receptions, 8th" on the page. `RANKED_COUNTS`
+  lists only unambiguous production; interceptions thrown, sacks taken,
+  attempts and targets carry no direction in `players.DIRECTIONS`, so
+  `rank_within_position` skips them and the page can never celebrate a
+  league-leading pick count.
+* **"Allowed" grids shade from the defense's side.** `grid_class` and
+  `lane_class` take `good_when_high=False` for them; without it a defense's
+  worst cells came out red, contradicting the report's own convention that a
+  defense's rank is already ordered for a defense (1st allows the least).
+* **CSS specificity gotcha:** `.club dd small` (0,1,2) ties `dd.t-worst small`
+  and is declared later, so it won and painted a `--faint` brown sub-line onto
+  a dark blue fill. Tier rules for the club strip must be written as
+  `.club dd.t-worst small` to outrank it.
+* Layout: `.wrap` is 1600px (a 1180px cage forced 14-column appendix tables to
+  scroll on a monitor with room), `thead th` wraps (holding "Yards per
+  attempt" on one line set the column's minimum width), and `.pair` is exactly
+  two columns -- these blocks come in fours and `auto-fit` orphaned the
+  fourth. Verified by measurement, not by eye: 0 overflowing tables and 0 body
+  overflow at 1585px, and at 375px nothing is wider than the screen.
+
+## Card selection
+
+* **The depth chart fills a unit by who actually plays, not by slot or rank
+  order.** Cleveland week 2: the chart lists Burton at his own `fb` slot
+  (6 snaps), Sampson at `rb` rank 2 (0 snaps, on injured reserve) and Sanders
+  at `rb` rank 3 (18 snaps, second most on the team). Sorting by slot is
+  alphabetical, so `fb` beat `rb` and the fullback took the card; sorting by
+  rank would have picked the back who had not played. Only usage picks
+  Sanders. `_unit_cards` sorts by `(-share, rank, slot_order)`, and rank
+  breaks ties only among players with no snaps at all. The offensive line is
+  the regression test: five starters near 100% must still take five different
+  slots rather than stacking one.

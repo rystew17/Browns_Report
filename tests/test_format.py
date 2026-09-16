@@ -47,12 +47,54 @@ def test_ordinal(rank, text):
     assert fmt.ordinal(rank) == text
 
 
-def test_rank_tiers_use_quarters_and_skip_neutral_metrics():
-    assert fmt.rank_tier(8, 32, True) == "tier-top"
-    assert fmt.rank_tier(9, 32, True) == ""
-    assert fmt.rank_tier(25, 32, False) == "tier-bottom"
+class _Spec:
+    kind = "epa"
+
+
+class _Matchup:
+    spec = _Spec()
+
+    def __init__(self, delta, worth):
+        self.delta, self.worth = delta, worth
+
+
+@pytest.mark.parametrize("rank, expected", [
+    (1, "t-elite"), (3, "t-elite"), (5, "t-good"), (9, "t-good"),
+    (16, "t-mid"), (24, "t-poor"), (30, "t-worst"), (32, "t-worst"),
+])
+def test_rank_tiers_have_five_steps(rank, expected):
+    assert fmt.rank_tier(rank, 32, True) == expected
+
+
+def test_neutral_and_missing_ranks_are_never_colored():
     assert fmt.rank_tier(1, 32, None) == ""
     assert fmt.rank_tier(None, 32, True) == ""
+    assert fmt.rank_tier(1, 3, True) == ""          # too small a field to rank
+
+
+BANDS = dict(elite=0.995, good=0.97, bad=0.90, worst=0.80)
+
+
+@pytest.mark.parametrize("value, expected", [
+    (1.0, "t-elite"), (0.98, "t-good"), (0.95, "t-mid"),
+    (0.88, "t-poor"), (0.70, "t-worst"),
+])
+def test_level_tiers_use_explicit_thresholds(value, expected):
+    assert fmt.level_tier(value, **BANDS) == expected
+
+
+def test_level_tier_of_a_missing_figure_is_uncolored():
+    assert fmt.level_tier(None, **BANDS) == ""
+
+
+def test_worth_is_colored_in_whatever_units_it_prints():
+    assert fmt.worth_tier(_Matchup(-0.05, -1.75)) == "t-poor"
+    assert fmt.worth_tier(_Matchup(0.2, 5.0)) == "t-elite"
+    assert fmt.worth_tier(_Matchup(None, None)) == ""
+    # A rate gap is banded in percentage points, not converted to points.
+    rate = _Matchup(0.072, None)
+    rate.spec = type("S", (), {"kind": "pct"})()
+    assert fmt.worth_tier(rate) == "t-good"
 
 
 def test_grid_class():
@@ -63,15 +105,22 @@ def test_grid_class():
     assert fmt.grid_class(0.1, 10) == "g-mid"
 
 
-class _Spec:
-    kind = "epa"
+def test_an_allowed_grid_is_shaded_from_the_defenses_side():
+    """EPA allowed is the defense being beaten, so a high number is its worst
+    cell, not its best. Shading it like an offense read the grid backwards."""
+    assert fmt.grid_class(0.3, 10, good_when_high=False) == "g-neg"
+    assert fmt.grid_class(-0.3, 10, good_when_high=False) == "g-pos"
+    # Too few plays to say anything either way.
+    assert fmt.grid_class(0.3, 2, good_when_high=False) == "g-low"
 
 
-class _Matchup:
-    spec = _Spec()
-
-    def __init__(self, delta, worth):
-        self.delta, self.worth = delta, worth
+def test_lane_class_uses_the_narrower_run_band():
+    assert fmt.lane_class(0.12, 10) == "g-pos"
+    assert fmt.lane_class(-0.12, 10) == "g-neg"
+    assert fmt.lane_class(0.04, 10) == "g-mid"
+    assert fmt.lane_class(0.12, 2) == "g-low"
+    assert fmt.lane_class(0.12, 0) == "g-empty"
+    assert fmt.lane_class(0.12, 10, good_when_high=False) == "g-neg"
 
 
 def test_worth_reads_in_points_per_game_or_rate_points():

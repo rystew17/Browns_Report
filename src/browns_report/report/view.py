@@ -19,6 +19,8 @@ import pandas as pd
 
 from browns_report.metrics import blend, coaching, plays, results, shrink
 from browns_report.metrics import injury_base_rates as rates_mod
+# Aliased: `depth_rows` builds a local list called `players`.
+from browns_report.metrics import players as player_metrics
 from browns_report.metrics.injuries import match_key
 from browns_report.metrics.profile import DIRECTIONS, WindowProfile
 from browns_report.metrics.units_map import UNIT_LABELS, UNITS, side_for_slot, slot_order
@@ -326,65 +328,76 @@ def keys_for(*spec_lists: Iterable[tuple]) -> list[str]:
 # Player tables: which figures each position group shows, in order.
 # (column key, label, format kind, source) where source is "rate" (computed
 # from play rows), "published" (nflverse counting stats) or "ngs".
+# Each table leads with the counting line anyone knows, then the rates, each
+# carrying its rank among position peers. (key, label, format, source)
 PLAYER_TABLES = (
-    ("QB", "Quarterbacks", "passing", (
-        ("dropbacks", "Dropbacks", "integer", "rate"),
-        ("epa_per_dropback", "EPA per dropback", "epa", "rate"),
-        ("completion_rate", "Completion rate", "pct", "rate"),
-        ("yards_per_attempt", "Yards per attempt", "number2", "rate"),
-        ("cpoe", "CPOE", "points", "rate"),
-        ("adot", "aDOT", "yards", "rate"),
-        ("sack_rate", "Sack rate", "pct", "rate"),
-        ("interception_rate", "Interception rate", "pct", "rate"),
-        ("avg_time_to_throw", "Time to throw", "number2", "ngs"),
-    )),
-    ("RB", "Backfield", "rushing", (
-        ("carries", "Carries", "integer", "rate"),
-        ("yards_per_carry", "Yards per carry", "number2", "rate"),
-        ("epa_per_designed_run", "EPA per run", "epa", "rate"),
-        ("run_success_rate", "Success rate", "pct", "rate"),
-        ("stuff_rate", "Stuffed", "pct", "rate"),
-        ("explosive_run_rate", "Explosive", "pct", "rate"),
-        ("efficiency", "NGS efficiency", "number2", "ngs"),
-    )),
-    ("WR", "Receivers and tight ends", "receiving", (
-        ("targets", "Targets", "integer", "rate"),
-        ("target_share", "Target share", "pct", "rate"),
-        ("catch_rate", "Catch rate", "pct", "rate"),
-        ("yards_per_target", "Yards per target", "number2", "rate"),
-        ("adot", "aDOT", "yards", "rate"),
-        ("epa_per_target", "EPA per target", "epa", "rate"),
-        ("yac_per_reception", "YAC per catch", "number2", "rate"),
-        ("wopr", "WOPR", "number2", "rate"),
-        ("avg_separation", "Separation", "number2", "ngs"),
-    )),
-    ("OL", "Offensive line", None, (
-        ("share", "Share of snaps", "pct", "card"),
-    )),
-    ("DL", "Front seven", None, (
-        ("share", "Share of snaps", "pct", "card"),
-        ("def_sacks", "Sacks", "number", "published"),
-        ("def_qb_hits", "QB hits", "integer", "published"),
-        ("def_tackles_for_loss", "Tackles for loss", "integer", "published"),
-        ("def_tackles_solo", "Solo tackles", "integer", "published"),
-        ("def_fumbles_forced", "Forced fumbles", "integer", "published"),
-    )),
-    ("CB", "Secondary", None, (
-        ("share", "Share of snaps", "pct", "card"),
-        ("def_interceptions", "Interceptions", "integer", "published"),
-        ("def_pass_defended", "Passes defensed", "integer", "published"),
-        ("def_tackles_solo", "Solo tackles", "integer", "published"),
-        ("def_tackles_for_loss", "Tackles for loss", "integer", "published"),
-    )),
-    ("ST", "Specialists", None, (
-        ("fg_made", "Field goals", "integer", "published"),
-        ("fg_att", "Attempts", "integer", "published"),
-        ("fg_long", "Long", "integer", "published"),
-        ("pat_made", "Extra points", "integer", "published"),
-        ("pt_att", "Punts", "integer", "published"),
-        ("pt_net_yards", "Net punt yards", "integer", "published"),
-        ("pt_inside_20", "Inside the 20", "integer", "published"),
-    )),
+    {"key": "QB", "title": "Quarterbacks", "role": "passing",
+     "counting": (("completions", "Cmp", "integer", "published"),
+                  ("attempts", "Att", "integer", "published"),
+                  ("passing_yards", "Yds", "integer", "published"),
+                  ("passing_tds", "TD", "integer", "published"),
+                  ("passing_interceptions", "INT", "integer", "published"),
+                  ("sacks_suffered", "Sacked", "integer", "published")),
+     "rates": (("epa_per_dropback", "EPA per dropback", "epa", "rate"),
+               ("completion_rate", "Comp %", "pct", "rate"),
+               ("yards_per_attempt", "Yards per attempt", "number2", "rate"),
+               ("cpoe", "CPOE", "points", "rate"),
+               ("adot", "aDOT", "yards", "rate"),
+               ("sack_rate", "Sack rate", "pct", "rate"),
+               ("avg_time_to_throw", "Time to throw", "number2", "ngs"))},
+    {"key": "RB", "title": "Backfield", "role": "rushing",
+     "counting": (("carries", "Att", "integer", "published"),
+                  ("rushing_yards", "Yds", "integer", "published"),
+                  ("rushing_tds", "TD", "integer", "published"),
+                  ("receptions", "Rec", "integer", "published"),
+                  ("receiving_yards", "Rec yds", "integer", "published"),
+                  ("receiving_tds", "Rec TD", "integer", "published")),
+     "rates": (("yards_per_carry", "Yards per carry", "number2", "rate"),
+               ("epa_per_designed_run", "EPA per run", "epa", "rate"),
+               ("run_success_rate", "Success rate", "pct", "rate"),
+               ("stuff_rate", "Stuffed", "pct", "rate"),
+               ("explosive_run_rate", "Explosive", "pct", "rate"),
+               ("efficiency", "NGS efficiency", "number2", "ngs"))},
+    {"key": "WR", "title": "Receivers and tight ends", "role": "receiving",
+     "counting": (("receptions", "Rec", "integer", "published"),
+                  ("targets", "Tgt", "integer", "published"),
+                  ("receiving_yards", "Yds", "integer", "published"),
+                  ("receiving_tds", "TD", "integer", "published")),
+     "rates": (("epa_per_target", "EPA per target", "epa", "rate"),
+               ("catch_rate", "Catch rate", "pct", "rate"),
+               ("yards_per_target", "Yards per target", "number2", "rate"),
+               ("target_share", "Target share", "pct", "rate"),
+               ("adot", "aDOT", "yards", "rate"),
+               ("yac_per_reception", "YAC per catch", "number2", "rate"),
+               ("wopr", "WOPR", "number2", "rate"),
+               ("avg_separation", "Separation", "number2", "ngs"))},
+    {"key": "OL", "title": "Offensive line", "role": None,
+     "counting": (("share", "Share of snaps", "pct", "card"),),
+     "rates": ()},
+    {"key": "DL", "title": "Front seven", "role": None,
+     "counting": (("tackles", "Tkl", "integer", "published"),
+                  ("def_tackles_for_loss", "TFL", "integer", "published"),
+                  ("def_sacks", "Sacks", "number", "published"),
+                  ("def_qb_hits", "QB hits", "integer", "published"),
+                  ("def_fumbles_forced", "FF", "integer", "published"),
+                  ("def_pass_defended", "PD", "integer", "published")),
+     "rates": (("share", "Share of snaps", "pct", "card"),)},
+    {"key": "CB", "title": "Secondary", "role": None,
+     "counting": (("tackles", "Tkl", "integer", "published"),
+                  ("def_interceptions", "INT", "integer", "published"),
+                  ("def_pass_defended", "PD", "integer", "published"),
+                  ("def_tackles_for_loss", "TFL", "integer", "published"),
+                  ("def_fumbles_forced", "FF", "integer", "published")),
+     "rates": (("share", "Share of snaps", "pct", "card"),)},
+    {"key": "ST", "title": "Specialists", "role": None,
+     "counting": (("fg_made", "FG", "integer", "published"),
+                  ("fg_att", "FGA", "integer", "published"),
+                  ("fg_long", "Long", "integer", "published"),
+                  ("pat_made", "XP", "integer", "published"),
+                  ("pt_att", "Punts", "integer", "published"),
+                  ("pt_net_yards", "Net yds", "integer", "published"),
+                  ("pt_inside_20", "In 20", "integer", "published")),
+     "rates": ()},
 )
 
 # Units folded into one table.
@@ -392,6 +405,26 @@ TABLE_UNITS = {"QB": ("QB",), "RB": ("RB",), "WR": ("WR", "TE"), "OL": ("OL",),
                "DL": ("DL", "LB"), "CB": ("CB", "S"), "ST": ("ST",)}
 
 NGS_ROLE_FRAME = {"passing": "passing", "rushing": "rushing", "receiving": "receiving"}
+
+# A counting total prints its rank only this high or better. Every total
+# carrying one buries the reader: a backup's zero tackles ranked "117th of
+# 188" told nobody anything. A top-ten figure is worth saying out loud.
+NOTABLE_COUNT_RANK = 10
+
+
+def counts_as_notable(rank: Any, value: Any = None) -> bool:
+    """Whether a counting total's rank is worth printing beside it.
+
+    A total of zero never earns one, however high it lands. One game in, most
+    of the league is tied on zero sacks or zero interceptions, and a tie that
+    large reaches inside the top ten -- which is how "0 sacks, 10th" and
+    "0 receptions, 8th" got onto the page. Rank alone cannot filter that.
+    """
+    number = _number(rank)
+    if number is None or int(number) > NOTABLE_COUNT_RANK:
+        return False
+    amount = _number(value)
+    return amount is not None and amount > 0
 
 
 def _player_lookup(frame: pd.DataFrame | None, key: str) -> dict[str, dict[str, Any]]:
@@ -407,41 +440,61 @@ def player_tables(data, club: str, window: str = "season") -> list[dict[str, Any
     them. A figure no source has is a dash, not a zero -- PFR's charting and
     Next Gen Stats both cover only part of the league in any given week.
     """
-    cards = [c for c in data.cards.get(club, [])]
+    cards = list(data.cards.get(club, []))
     tables = []
-    for key, title, role, columns in PLAYER_TABLES:
-        units = TABLE_UNITS[key]
-        group = [c for c in cards if c.unit in units]
+    for spec in PLAYER_TABLES:
+        key, role = spec["key"], spec["role"]
+        group = [c for c in cards if c.unit in TABLE_UNITS[key]]
         if not group:
             continue
         rates = data.player_rates.get((club, role, window)) if role else None
-        by_gsis = _player_lookup(rates, "player_id")
-        published = _player_lookup(data.player_published.get((club, window)), "player_id")
+        by_rate = _player_lookup(rates, "player_id")
+        by_published = _player_lookup(data.player_published.get((club, window)), "player_id")
         ngs = data.player_ngs.get((NGS_ROLE_FRAME.get(role or ""), window)) if role else None
         by_ngs = _player_lookup(ngs, "player_gsis_id")
+        rate_ranks = _player_lookup(data.player_rank.get((role, window)), "player_id") if role else {}
+        count_ranks = _player_lookup(data.player_count_rank.get(window), "player_id")
         percentiles = _player_lookup(data.player_pct.get((role, window)), "player_id") if role else {}
 
+        columns = list(spec["counting"]) + list(spec["rates"])
+        counting_keys = {column for column, *_ in spec["counting"]}
         rows = []
         for card in group:
+            sources = {"rate": by_rate.get(str(card.gsis_id)),
+                       "published": by_published.get(str(card.gsis_id)),
+                       "ngs": by_ngs.get(str(card.gsis_id))}
+            ranks = {"rate": rate_ranks.get(str(card.gsis_id)),
+                     "published": count_ranks.get(str(card.gsis_id))}
             values: dict[str, Any] = {}
-            source_rows = {"rate": by_gsis.get(str(card.gsis_id)),
-                           "published": published.get(str(card.gsis_id)),
-                           "ngs": by_ngs.get(str(card.gsis_id))}
-            for column, _, _, source in columns:
+            cells: dict[str, dict[str, Any]] = {}
+            for column, _, kind, source in columns:
                 if source == "card":
-                    values[column] = card.share
-                    continue
-                row = source_rows.get(source)
-                values[column] = None if row is None or column not in row else row[column]
-            headline = columns[1][0] if len(columns) > 1 else columns[0][0]
+                    value = card.share
+                else:
+                    row = sources.get(source)
+                    value = None if row is None or column not in row else row[column]
+                values[column] = value
+                rank_row = ranks.get(source)
+                rank = None if rank_row is None else rank_row.get(f"{column}_rank")
+                of = None if rank_row is None else rank_row.get(f"{column}_of")
+                if column in counting_keys and not counts_as_notable(rank, value):
+                    rank = of = None
+                cells[column] = {
+                    "value": value, "kind": kind,
+                    "rank": None if _number(rank) is None else int(rank),
+                    "of": None if _number(of) is None else int(of),
+                }
+            headline = spec["rates"][0][0] if spec["rates"] else spec["counting"][0][0]
             pct_row = percentiles.get(str(card.gsis_id))
             rows.append({
                 "player": card.player, "status": card.status, "elevated": card.elevated,
-                "unit": card.unit, "values": values,
+                "unit": card.unit, "values": values, "cells": cells,
                 "percentile": None if pct_row is None else pct_row.get(f"{headline}_pct"),
             })
-        tables.append({"key": key, "title": title, "columns": columns, "rows": rows,
-                       "headline": columns[1][1] if len(columns) > 1 else columns[0][1]})
+        headline_label = (spec["rates"][0][1] if spec["rates"] else spec["counting"][0][1])
+        tables.append({"key": key, "title": spec["title"], "columns": columns,
+                       "counting": spec["counting"], "rates": spec["rates"],
+                       "rows": rows, "headline": headline_label})
     return tables
 
 
@@ -665,17 +718,30 @@ def glossary() -> dict[str, str]:
                           "not name every tackler. Next Gen Stats figures (time to throw, separation, "
                           "rushing efficiency) are shown as published and only exist for players who "
                           "met NGS's own qualifier, so a dash means not published rather than zero.",
-        "percentile": "Where the player sits among everyone at his position who cleared the minimum "
-                      "workload (40 dropbacks, 25 carries, 15 targets) on the table's headline figure. "
-                      "Below that workload a player is not ranked at all.",
+        "percentile": f"Where the player sits among everyone at his position who cleared the workload "
+                      f"minimum, on the table's headline figure. The minimum scales with games played "
+                      f"-- {player_metrics.QUALIFIERS['passing'][1]:g} dropbacks, "
+                      f"{player_metrics.QUALIFIERS['rushing'][1]:g} carries or "
+                      f"{player_metrics.QUALIFIERS['receiving'][1]:g} targets per game, and never "
+                      f"below {player_metrics.QUALIFIERS['passing'][2]:g}, "
+                      f"{player_metrics.QUALIFIERS['rushing'][2]:g} and "
+                      f"{player_metrics.QUALIFIERS['receiving'][2]:g} -- because a season-sized bar "
+                      f"ranks almost nobody in September. Below it a player is not ranked at all.",
         "depth_movement": "What changed on the club's own depth chart since a week earlier: promoted, "
                           "demoted, new to the chart or removed from it.",
         "depth_vs_usage": "Where the chart and the snaps disagree: a player listed first who played "
                           "less than 35% of his unit's snaps, or a player at or above that share who "
                           "is not listed first anywhere. Clubs publish depth charts and let them "
                           "drift; snaps are what happened.",
-        "rank": "Rank among all teams, 1 best. Top and bottom quarters are colored when the metric has "
-                "a good direction; neutral metrics rank highest-first and are never colored.",
+        "rank": "The small grey number beside a figure is its rank, 1 best: among all 32 teams, or "
+                "among the players at that position who cleared the workload minimum. Cells are "
+                "tinted by where that rank falls in its own field -- strongest for the top and bottom "
+                "tenth, lighter for the rest of the top and bottom third, and left plain through the "
+                f"middle. A counting total shows its rank only when that rank is {NOTABLE_COUNT_RANK}th "
+                f"or better among players at the position -- otherwise the total stands on its own. "
+                "Red is good and blue is bad, hot to cold, the same scale the Guardians "
+                "report uses -- red against blue rather than green against red, so the two ends "
+                "stay apart for a red-green colorblind reader.",
         "matchup": "Offense rate plus the rate the opposing defense allows, minus league average, all "
                    "from the weighted figures. Expected rates are held between 0% and 100%. An edge is "
                    "called only when the gap meets the metric's threshold.",

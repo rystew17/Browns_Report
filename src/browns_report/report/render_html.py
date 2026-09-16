@@ -44,7 +44,8 @@ def build_environment() -> Environment:
         integer=fmt.integer, ordinal=fmt.ordinal, stamp=fmt.stamp, signed=fmt.signed_number,
     )
     env.globals.update(
-        fmtv=fmt.value, tier=fmt.rank_tier, grid_class=fmt.grid_class,
+        fmtv=fmt.value, tier=fmt.rank_tier, level=fmt.level_tier,
+        worth_tier=fmt.worth_tier, grid_class=fmt.grid_class, lane_class=fmt.lane_class,
         sparkline=fmt.sparkline, kickoff_et=fmt.kickoff_et, missing=fmt.missing,
         grid_cell=view.grid_cell, worth=fmt.worth,
         club_name=lambda abbr: BY_ABBR[abbr].name if abbr in BY_ABBR else abbr,

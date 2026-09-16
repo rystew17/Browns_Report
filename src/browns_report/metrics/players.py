@@ -107,9 +107,23 @@ RATES = {
     },
 }
 
-# A rate needs this much before it is ranked against other players.
-QUALIFIERS = {"passing": ("dropbacks", 40), "rushing": ("carries", 25),
-              "receiving": ("targets", 15)}
+# A rate needs this much work behind it before it is ranked against other
+# players. Per team game, not per season: a fixed season figure (40 dropbacks)
+# left five of thirty-seven passers qualified in week 1 and ranked nobody who
+# had actually played. The floor keeps a one-game sample from qualifying on a
+# handful of snaps.
+QUALIFIERS = {
+    "passing": ("dropbacks", 10.0, 8),
+    "rushing": ("carries", 6.0, 5),
+    "receiving": ("targets", 3.0, 3),
+}
+
+
+def qualifier_for(role: str, games: float | int | None) -> tuple[str, float]:
+    """The column and minimum for a role, scaled to the games played."""
+    column, per_game, floor = QUALIFIERS[role]
+    played = 1 if games is None or not games or games != games else float(games)
+    return column, max(float(floor), per_game * played)
 
 
 def game_totals(plays: pd.DataFrame, role: str) -> pd.DataFrame:
@@ -167,9 +181,14 @@ def shares(receiving: pd.DataFrame) -> pd.DataFrame:
 
 
 def qualified(frame: pd.DataFrame, role: str) -> pd.Series:
-    column, minimum = QUALIFIERS[role]
-    if frame.empty or column not in frame.columns:
+    """Who has done enough for his rate to be ranked, given games played."""
+    if frame.empty:
         return pd.Series(dtype=bool)
+    games = frame["games"] if "games" in frame.columns else None
+    typical = float(games.median()) if games is not None and len(games) else 1.0
+    column, minimum = qualifier_for(role, typical)
+    if column not in frame.columns:
+        return pd.Series(False, index=frame.index)
     return frame[column] >= minimum
 
 
@@ -191,6 +210,54 @@ def percentiles(frame: pd.DataFrame, metrics, role: str,
         values = frame[metric].where(eligible)
         ranked = values.rank(pct=True, ascending=better.get(metric, True)) * 100
         out[f"{metric}_pct"] = ranked
+    return out
+
+
+# True: higher is better. False: lower is better. None: no good direction, so
+# never ranked -- a deep average target depth is neither good nor bad.
+DIRECTIONS: dict[str, bool | None] = {
+    # passing
+    "epa_per_dropback": True, "completion_rate": True, "yards_per_attempt": True,
+    "cpoe": True, "adot": None, "sack_rate": False, "interception_rate": False,
+    "explosive_pass_rate": True, "first_down_rate": True, "avg_time_to_throw": None,
+    # rushing
+    "yards_per_carry": True, "epa_per_designed_run": True, "run_success_rate": True,
+    "stuff_rate": False, "explosive_run_rate": True, "efficiency": None,
+    # receiving
+    "epa_per_target": True, "catch_rate": True, "yards_per_target": True,
+    "yards_per_reception": True, "yac_per_reception": True, "success_rate": True,
+    "explosive_rate": True, "wopr": True, "target_share": None,
+    "air_yards_share": None, "avg_separation": True,
+    # published counting stats, ranked against position peers
+    "def_sacks": True, "def_tackles_for_loss": True, "def_qb_hits": True,
+    "def_interceptions": True, "def_pass_defended": True, "def_fumbles_forced": True,
+    "tackles": True, "passing_yards": True, "rushing_yards": True,
+    "receiving_yards": True, "receptions": True, "passing_tds": True,
+    "rushing_tds": True, "receiving_tds": True,
+}
+
+
+def rank_within_position(frame: pd.DataFrame, metrics, *, position_column: str = "unit",
+                         eligible: pd.Series | None = None) -> pd.DataFrame:
+    """Rank each metric among players at the same position, 1 best.
+
+    Returns `{metric}_rank` and `{metric}_of` (how many were ranked), so a
+    figure can be printed as "3rd of 41" rather than floating free. Metrics
+    with no good direction are skipped; a player below the workload minimum
+    is not ranked at all rather than ranked last.
+    """
+    if frame is None or frame.empty:
+        return pd.DataFrame()
+    out = frame[[c for c in ("player_id", "team", position_column) if c in frame.columns]].copy()
+    mask = pd.Series(True, index=frame.index) if eligible is None else eligible.reindex(frame.index).fillna(False)
+    for metric in metrics:
+        direction = DIRECTIONS.get(metric)
+        if direction is None or metric not in frame.columns:
+            continue
+        values = frame[metric].where(mask)
+        grouped = values.groupby(frame[position_column])
+        out[f"{metric}_rank"] = grouped.rank(ascending=not direction, method="min")
+        out[f"{metric}_of"] = grouped.transform(lambda s: s.notna().sum())
     return out
 
 

@@ -72,10 +72,58 @@ def test_shares_are_within_the_team(game_plays):
     assert by_player.loc["WR1", "wopr"] == pytest.approx(1.5 * 0.5 + 0.7 * (9 / 29))
 
 
+def test_ranks_are_within_the_position_and_follow_direction():
+    frame = pd.DataFrame({
+        "player_id": ["a", "b", "c", "d"], "team": ["CLE"] * 4,
+        "unit": ["passing", "passing", "passing", "rushing"],
+        "epa_per_dropback": [0.3, -0.1, 0.1, 5.0],
+        "sack_rate": [0.10, 0.02, 0.06, 0.0],
+        "adot": [9.0, 12.0, 7.0, 0.0],
+    })
+    out = players.rank_within_position(
+        frame, ["epa_per_dropback", "sack_rate", "adot"]).set_index("player_id")
+    # Higher EPA is better; lower sack rate is better.
+    assert out.loc["a", "epa_per_dropback_rank"] == 1
+    assert out.loc["b", "epa_per_dropback_rank"] == 3
+    assert out.loc["b", "sack_rate_rank"] == 1
+    assert out.loc["a", "sack_rate_rank"] == 3
+    # Ranked against his own position only: three passers, not four players.
+    assert out.loc["a", "epa_per_dropback_of"] == 3
+    # aDOT has no good direction, so it is not ranked at all.
+    assert "adot_rank" not in out.columns
+
+
+def test_the_qualifier_scales_with_games_played():
+    """A season-sized minimum ranks nobody in September: 40 dropbacks left
+    five of thirty-seven passers qualified after week 1."""
+    column, minimum = players.qualifier_for("passing", 1)
+    assert (column, minimum) == ("dropbacks", 10.0)
+    assert players.qualifier_for("passing", 17)[1] == 170.0
+    # A handful of snaps never qualifies, however few games have been played.
+    assert players.qualifier_for("receiving", 0)[1] >= 3
+
+    week_one = pd.DataFrame({"player_id": ["a", "b"], "games": [1, 1],
+                             "dropbacks": [27.0, 4.0]})
+    assert players.qualified(week_one, "passing").tolist() == [True, False]
+
+
+def test_unqualified_players_are_not_ranked():
+    frame = pd.DataFrame({
+        "player_id": ["a", "b"], "team": ["CLE"] * 2, "unit": ["receiving"] * 2,
+        "games": [17, 17], "targets": [140, 2], "epa_per_target": [0.1, 3.0],
+    })
+    eligible = players.qualified(frame, "receiving")
+    out = players.rank_within_position(frame, ["epa_per_target"],
+                                       eligible=eligible).set_index("player_id")
+    assert out.loc["a", "epa_per_target_rank"] == 1
+    assert math.isnan(out.loc["b", "epa_per_target_rank"])
+    assert out.loc["a", "epa_per_target_of"] == 1
+
+
 def test_percentiles_only_rank_the_qualified():
     frame = pd.DataFrame({
-        "player_id": ["a", "b", "c"], "team": ["CLE"] * 3,
-        "targets": [40, 30, 3], "epa_per_target": [0.5, 0.1, 2.0],
+        "player_id": ["a", "b", "c"], "team": ["CLE"] * 3, "games": [17, 17, 17],
+        "targets": [140, 130, 3], "epa_per_target": [0.5, 0.1, 2.0],
     })
     out = players.percentiles(frame, ["epa_per_target"], "receiving").set_index("player_id")
     assert out.loc["a", "epa_per_target_pct"] == pytest.approx(100.0)
@@ -107,6 +155,34 @@ def test_usage_picks_the_players_who_actually_played():
     # Three cleared 35% usage; the chart fills the fourth slot.
     assert receivers == ["Starter WR", "Second WR", "Third WR", "Chart WR"]
     assert [c.reason for c in cards if c.unit == "WR"][-1] == "depth chart"
+
+
+def test_the_chart_fills_by_who_plays_not_by_slot_or_rank_order():
+    """Cleveland's week 1 backfield, exactly as the chart and snaps had it.
+
+    Slot order gives the card to the fullback (fb sorts before rb) and rank
+    order gives it to a second running back who has not played a snap. Only
+    usage picks the third-listed back who actually took the carries.
+    """
+    shares = _shares([("Quinshon Judkins", "RB", 0.579), ("Raheim Sanders", "RB", 0.316),
+                      ("Michael Burton", "RB", 0.105), ("Dylan Sampson", "RB", 0.0)])
+    listed = _listed([("Michael Burton", "RB", "fb", 1), ("Quinshon Judkins", "RB", "rb", 1),
+                      ("Dylan Sampson", "RB", "rb", 2), ("Raheim Sanders", "RB", "rb", 3)])
+    cards = [c for c in select_cards.select(shares, listed, []) if c.unit == "RB"]
+    assert [c.player for c in cards] == ["Quinshon Judkins", "Raheim Sanders"]
+    # Judkins cleared the usage bar; Sanders came off the chart at 31.6%.
+    assert [c.reason for c in cards] == ["usage", "depth chart"]
+
+
+def test_the_line_still_takes_five_different_slots():
+    """Ordering by usage must not stack one slot: five linemen all near 100%."""
+    shares = _shares([(f"OL {slot}", "OL", 0.99) for slot in ("lt", "lg", "c", "rg", "rt")]
+                     + [("Backup C", "OL", 0.04)])
+    listed = _listed([(f"OL {slot}", "OL", slot, 1) for slot in ("lt", "lg", "c", "rg", "rt")]
+                     + [("Backup C", "OL", "c", 2)])
+    cards = select_cards.select(shares, listed, [])
+    assert sorted(c.player for c in cards if c.unit == "OL") == [
+        "OL c", "OL lg", "OL lt", "OL rg", "OL rt"]
 
 
 def test_a_player_ruled_out_is_replaced_and_the_promotion_is_marked():

@@ -23,6 +23,10 @@ EASTERN = ZoneInfo("America/New_York")
 GRID_MIN_ATTEMPTS = 5
 GRID_SHADE_EPA = 0.25
 
+# Run lanes: a narrower EPA band than passing, and a lane needs fewer carries.
+RUN_MIN_CARRIES = 4
+RUN_SHADE_EPA = 0.10
+
 
 def missing(value: Any) -> bool:
     if value is None or isinstance(value, Undefined):
@@ -132,28 +136,103 @@ def ordinal(rank: Any) -> str:
 
 
 def rank_tier(rank: Any, teams: Any, direction: bool | None) -> str:
-    """CSS class for a rank: top or bottom quarter of the league, when the
-    metric has a good direction. Neutral metrics are never colored."""
+    """CSS class for a rank, by where it sits in its own field.
+
+    Five steps rather than two, because "top quarter" and "everything else"
+    hides the difference between first and eighth. Metrics with no good
+    direction are never colored -- there is nothing to be good at.
+    """
     if direction is None or missing(rank) or missing(teams) or int(teams) < 4:
         return ""
-    quarter = max(1, round(int(teams) / 4))
-    if int(rank) <= quarter:
-        return "tier-top"
-    if int(rank) > int(teams) - quarter:
-        return "tier-bottom"
-    return ""
+    share = (int(rank) - 0.5) / int(teams)
+    if share <= 0.10:
+        return "t-elite"
+    if share <= 0.30:
+        return "t-good"
+    if share >= 0.90:
+        return "t-worst"
+    if share >= 0.70:
+        return "t-poor"
+    return "t-mid"
 
 
-def grid_class(epa_per_attempt: Any, attempts: Any) -> str:
-    if missing(attempts) or int(attempts) == 0:
+def level_tier(value: Any, *, elite: float, good: float,
+               bad: float, worst: float) -> str:
+    """The same five steps for a figure with no field to rank it in.
+
+    Every threshold is passed in, because the sensible cut for availability
+    (99% is ordinary, 90% is a crisis) is nothing like the cut for a points-
+    per-game edge, and deriving one from the other only hides the judgement.
+    """
+    if missing(value):
+        return ""
+    number = float(value)
+    if number >= elite:
+        return "t-elite"
+    if number >= good:
+        return "t-good"
+    if number <= worst:
+        return "t-worst"
+    if number <= bad:
+        return "t-poor"
+    return "t-mid"
+
+
+# What a unit-matchup gap is worth, in the units the cell already prints.
+# Points per game and percentage points get their own bands rather than one
+# being converted into the other by an invented exchange rate.
+WORTH_POINT_BANDS = (4.0, 1.5, -1.5, -4.0)
+WORTH_RATE_BANDS = (12.0, 4.0, -4.0, -12.0)
+
+
+def worth_tier(matchup: Any) -> str:
+    """Color a matchup gap on the same scale `worth()` prints it."""
+    if matchup.delta is None:
+        return ""
+    if matchup.worth is not None:
+        number, bands = float(matchup.worth), WORTH_POINT_BANDS
+    elif matchup.spec.kind == "pct":
+        number, bands = float(matchup.delta) * 100, WORTH_RATE_BANDS
+    else:
+        return ""
+    elite, good, bad, worst = bands
+    return level_tier(number, elite=elite, good=good, bad=bad, worst=worst)
+
+
+def _shade(value: Any, count: Any, minimum: int, threshold: float,
+           good_when_high: bool) -> str:
+    """Shade a cell by a per-play value, once it rests on enough plays.
+
+    `good_when_high` is False for a unit's "allowed" grid, where a high EPA is
+    the defense being beaten. The rest of the report already colors a defense
+    from the defense's side -- 1st allows the least -- and without this the
+    grids alone read backwards: a defense's worst cells came out as its best.
+    """
+    if missing(count) or int(count) == 0:
         return "g-empty"
-    if int(attempts) < GRID_MIN_ATTEMPTS or missing(epa_per_attempt):
+    if int(count) < minimum or missing(value):
         return "g-low"
-    if float(epa_per_attempt) >= GRID_SHADE_EPA:
+    number = float(value) if good_when_high else -float(value)
+    if number >= threshold:
         return "g-pos"
-    if float(epa_per_attempt) <= -GRID_SHADE_EPA:
+    if number <= -threshold:
         return "g-neg"
     return "g-mid"
+
+
+def grid_class(epa_per_attempt: Any, attempts: Any, *,
+               good_when_high: bool = True) -> str:
+    return _shade(epa_per_attempt, attempts, GRID_MIN_ATTEMPTS, GRID_SHADE_EPA,
+                  good_when_high)
+
+
+def lane_class(epa_per_carry: Any, carries: Any, *,
+               good_when_high: bool = True) -> str:
+    """The same shading for a run lane. Runs turn over a narrower band of EPA
+    than passes, so the threshold is lower; a lane also needs fewer carries
+    before it says anything."""
+    return _shade(epa_per_carry, carries, RUN_MIN_CARRIES, RUN_SHADE_EPA,
+                  good_when_high)
 
 
 def kickoff_et(moment: datetime | None) -> str:

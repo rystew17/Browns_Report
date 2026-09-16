@@ -27,6 +27,7 @@ from browns_report.metrics import injuries as injuries_mod
 from browns_report.metrics import players as players_mod
 from browns_report.metrics import select_cards
 from browns_report.metrics import unit_health
+from browns_report.metrics import units_map
 from browns_report.metrics import drives as drives_mod
 from browns_report.metrics import profile, results, team, units
 from browns_report.metrics.plays import prepare
@@ -37,11 +38,33 @@ ADJUSTED_UNITS = {"all": "is_scrimmage", "pass": "is_dropback", "run": "is_desig
 # report carries do not name every tackler, so these are taken as published
 # rather than half-derived.
 PUBLISHED_COLUMNS = (
+    # the familiar box-score line
+    "completions", "attempts", "passing_yards", "passing_tds", "passing_interceptions",
+    "sacks_suffered", "carries", "rushing_yards", "rushing_tds",
+    "receptions", "targets", "receiving_yards", "receiving_tds",
+    # defense
     "def_tackles_solo", "def_tackles_with_assist", "def_tackles_for_loss",
     "def_sacks", "def_qb_hits", "def_interceptions", "def_pass_defended",
-    "def_fumbles_forced", "fg_made", "fg_att", "fg_long", "pat_made", "pat_att",
-    "pt_att", "pt_net_yards", "pt_inside_20", "receiving_tds", "rushing_tds",
-    "passing_tds", "passing_interceptions",
+    "def_fumbles_forced",
+    # kicking and punting
+    "fg_made", "fg_att", "fg_long", "pat_made", "pat_att",
+    "pt_att", "pt_net_yards", "pt_inside_20",
+)
+
+# Counting totals are ranked against position peers, but the page prints that
+# rank only when it is a leaderboard figure (see `view.NOTABLE_COUNT_RANK`).
+# Ranking every total is noise -- zero tackles came back "117th of 188".
+#
+# Only unambiguous production is listed here. Interceptions thrown and sacks
+# taken are totals where more is worse, and attempts and targets measure
+# opportunity rather than performance; none of them carry a direction in
+# `players.DIRECTIONS`, so `rank_within_position` skips them either way.
+RANKED_COUNTS: tuple[str, ...] = (
+    "passing_yards", "passing_tds",
+    "rushing_yards", "rushing_tds",
+    "receptions", "receiving_yards", "receiving_tds",
+    "tackles", "def_tackles_for_loss", "def_sacks", "def_qb_hits",
+    "def_interceptions", "def_pass_defended", "def_fumbles_forced",
 )
 TREND_RATES = ("epa_per_play", "success_rate")
 
@@ -70,6 +93,8 @@ class TeamReportData:
     cards: dict[str, list] = field(default_factory=dict)
     player_rates: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
     player_pct: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
+    player_rank: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
+    player_count_rank: dict[str, pd.DataFrame] = field(default_factory=dict)
     player_published: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
     player_ngs: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
     player_pfr: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
@@ -173,17 +198,38 @@ def build(bundle) -> TeamReportData:
                 rates = players_mod.shares(rates)
             data.player_pct[(role, label)] = players_mod.percentiles(
                 rates, list(players_mod.RATES[role]), role)
+            # Ranks against position peers who cleared the workload, so a
+            # figure prints as "3rd of 41" instead of floating free.
+            if not rates.empty:
+                rates = rates.copy()
+                rates["unit"] = role
+                data.player_rank[(role, label)] = players_mod.rank_within_position(
+                    rates, list(players_mod.RATES[role]),
+                    eligible=players_mod.qualified(rates, role))
             for club in bundle.teams:
                 club_rows = rates[rates["team"] == club] if not rates.empty else rates
                 data.player_rates[(club, role, label)] = club_rows
 
     for label, season in (("season", current_season), ("prior", prior_season)):
+        # League-wide published totals first: a tackle count only means
+        # something against everyone else at the position.
+        league_ids = [gid for ids in windows[label].games.values() for gid in ids]
+        league_published = players_mod.published_totals(
+            bundle.player_week, league_ids, PUBLISHED_COLUMNS)
+        if not league_published.empty:
+            league_published = league_published.copy()
+            league_published["tackles"] = (
+                league_published.get("def_tackles_solo", 0)
+                + league_published.get("def_tackles_with_assist", 0))
+            league_published["unit"] = [units_map.unit_for_position(p)
+                                        for p in league_published["position"]]
+            data.player_count_rank[label] = players_mod.rank_within_position(
+                league_published, RANKED_COUNTS)
         for club in bundle.teams:
             ids = windows[label].games.get(club, [])
-            published = players_mod.published_totals(
-                bundle.player_week, ids, PUBLISHED_COLUMNS)
-            data.player_published[(club, label)] = (
-                published[published["team"] == club] if not published.empty else published)
+            published = (league_published[league_published["team"] == club]
+                         if not league_published.empty else league_published)
+            data.player_published[(club, label)] = published
             for kind, frame in bundle.pfr.items():
                 data.player_pfr[(club, kind, label)] = players_mod.pfr_advanced(
                     frame[frame["team"] == club] if "team" in frame.columns else frame,

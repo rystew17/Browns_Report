@@ -215,6 +215,22 @@ def test_player_appendix(rendered):
     dashes = appendix.count(">–<")
     assert dashes < appendix.count("<td") * 0.6, "most of the appendix is dashes"
 
+    # Counting stats lead, and rates carry a rank against the position: a
+    # figure with no context tells a reader nothing.
+    for header in (">Cmp<", ">Att<", ">Yds<", ">TD<", ">INT<", ">Tkl<", ">Sacks<"):
+        assert header in appendix, header
+    assert "Rates, with rank at the position" in appendix
+    # The rank rides inline beside the figure. It used to sit under it as
+    # "18th of 37", which stacked every cell two lines deep and read badly.
+    assert re.search(r'<span class="rk">\d+(st|nd|rd|th)</span>', appendix), \
+        "no position ranks printed"
+    assert not re.search(r"\d+(st|nd|rd|th) of \d+", appendix), "rank subtext is back"
+    # A rank without color is a number the reader has to decode.
+    assert re.search(r'class="[^"]*t-(elite|good|poor|worst)', appendix), \
+        "no tier coloring in the appendix"
+    ranked = [c for c in quarterbacks[0]["cells"].values() if c["rank"]]
+    assert ranked, "the quarterback's rates carry no rank"
+
     # Sourced layers that cover only part of the league are absent, never zero.
     visible = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.S)
     assert not re.findall(r">\s*(nan|NaN|None)\s*<", visible)
