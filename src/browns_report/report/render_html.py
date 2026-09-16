@@ -138,6 +138,15 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows,
         matchup_findings=every_matchup, health_findings=health_found,
         sample_note=notes.sample_sentence(game=game, played=played, teams=teams),
         ledger=ledger)}
+    # Direction of travel. Early in a season there are not enough games for the
+    # windows to stand apart, so this reads last season's close instead, and
+    # says which it is.
+    trend_label = ("season"
+                   if min(len(data.windows["season"].games.get(c, [])) for c in teams)
+                   >= findings.MIN_TREND_GAMES else "prior")
+    written["trend_notes"] = notes.trend_notes(
+        findings.trend_findings(data.series, teams, label=trend_label), ledger,
+        season=game.season)
     pairs = [pair for club in teams for pair in findings.contrasts(ranked[club])]
     written["contrast_notes"] = [notes.contrast_note(pair, ledger) for pair in pairs]
     spent = {(f.club, f.aspect) for pair in pairs for f in pair}

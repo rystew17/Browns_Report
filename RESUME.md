@@ -498,3 +498,19 @@ any change to the voice.
 The negative bands carry the most vocabulary on purpose. A 0-1 team lands in
 them repeatedly, so "poor", "below" and "worst" have roughly twice the
 phrasings of the flattering bands.
+
+## Trends: direction of travel
+
+`findings.trend_findings` compares a unit's last three games with its first
+three, each a properly summed ratio rather than a mean of per-game rates.
+
+* **The windows must not overlap**, so a club needs `MIN_TREND_GAMES` (twice
+  the rolling window) before a trend means anything. A "trend" from five games
+  is largely the same games compared with themselves.
+* **A defense improves by allowing less**, so its change is flipped: positive
+  always means a unit is getting better, whichever side it plays.
+* Early in a season there are not enough games, so the note reads last
+  season's close instead and says which it is -- and a finished season takes
+  the past tense. "Over 2025, CLE's defense **is** edging forward" reached the
+  page, as did "a little worse **lately** over 2025"; the TREND phrasings are
+  now tense-neutral and a test rejects any that anchors itself in time.

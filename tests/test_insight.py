@@ -108,6 +108,10 @@ BANK_FIELDS = {
     "team": dict(subject="CLE", label="points per game", figure="18.3", rank="32nd"),
     "team_verdict": dict(subject="CLE", label="points per game", figure="18.3",
                          rank="32nd"),
+    "trend": dict(club="CLE", possessive="CLE's", side="offense",
+                  side_cap="Offense", verb="is", recent="+0.05",
+                  baseline="−0.02", when="this season",
+                  when_cap="This season"),
     "unit_matchup": dict(
         metric="Passing game", offense="CLE", offense_rank="31st", defense="TB",
         defense_rank="12th", projection="−0.138", league="+0.068", holder="TB",
@@ -141,6 +145,7 @@ BANK_FIELDS = {
 BANK_SCALE = {
     "team": voice.TEAM_RANK,
     "team_verdict": voice.TEAM_VERDICT,
+    "trend": voice.TREND,
     "unit_matchup": voice.EDGE,
     "player": voice.PLAYER,
     "health": voice.AVAILABILITY,
@@ -456,3 +461,66 @@ def test_no_phrasing_names_the_subject_its_frame_supplies():
             for phrase in phrasings:
                 assert "this team" not in phrase, f"{scale.key}/{name}: {phrase}"
                 assert "the team" not in phrase, f"{scale.key}/{name}: {phrase}"
+
+
+# ---------------------------------------------------------------------------
+# Trends
+# ---------------------------------------------------------------------------
+
+
+def _series(values, rate="epa_per_play", rolling=3):
+    import pandas as pd
+
+    return pd.DataFrame({"game_id": [f"g{i}" for i in range(len(values))],
+                         rate: values, f"{rate}_rolling{rolling}": values})
+
+
+def test_a_trend_needs_two_windows_that_do_not_overlap():
+    """Five games cannot show a direction of travel: the first three and the
+    last three would share a game, so the comparison is partly with itself."""
+    short = {"CLE": {"season:offense:epa_per_play": _series([0.0, 0.1, 0.2, 0.3, 0.4])}}
+    assert findings.trend_findings(short, ["CLE"]) == []
+    long = {"CLE": {"season:offense:epa_per_play":
+                    _series([0.0, 0.0, -0.05, 0.1, 0.1, 0.15])}}
+    assert len(findings.trend_findings(long, ["CLE"])) == 1
+
+
+def test_a_defense_improves_by_allowing_less():
+    """Positive always means improving, whichever side of the ball it is."""
+    allowing_less = {"CLE": {"season:defense:epa_per_play":
+                             _series([0.2, 0.2, 0.20, 0.0, 0.0, -0.05])}}
+    found = findings.trend_findings(allowing_less, ["CLE"])
+    assert len(found) == 1 and found[0].band_value > 0
+
+
+def test_a_flat_unit_is_not_a_trend():
+    flat = {"CLE": {"season:offense:epa_per_play":
+                    _series([0.10, 0.10, 0.10, 0.11, 0.11, 0.11])}}
+    assert findings.trend_findings(flat, ["CLE"]) == []
+
+
+def test_a_trend_sentence_carries_both_windows(ledger):
+    rising = {"CLE": {"season:offense:epa_per_play":
+                      _series([0.0, 0.0, -0.05, 0.1, 0.1, 0.15])}}
+    found = findings.trend_findings(rising, ["CLE"])
+    sentence = notes.trend_sentence(found[0], ledger, season=2026)
+    assert "CLE" in sentence and "+0.150" in sentence and "−0.050" in sentence
+    assert "this season" in sentence
+
+
+def test_a_finished_season_reads_in_the_past_tense(ledger):
+    """"Over 2025, CLE's defense is edging forward" reached the page."""
+    rising = {"CLE": {"prior:offense:epa_per_play":
+                      _series([0.0, 0.0, -0.05, 0.1, 0.1, 0.15])}}
+    found = findings.trend_findings(rising, ["CLE"], label="prior")
+    sentence = notes.trend_sentence(found[0], ledger, season=2026)
+    assert "over 2025" in sentence.lower()
+    assert " is " not in sentence, sentence
+
+
+def test_no_trend_phrasing_anchors_itself_in_time():
+    """These describe a span that may be running or finished, so "lately" is
+    wrong half the time."""
+    for _, name, phrasings in voice.TREND.bands:
+        for phrase in phrasings:
+            assert "lately" not in phrase, f"{name}: {phrase}"

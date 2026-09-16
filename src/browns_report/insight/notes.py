@@ -233,6 +233,35 @@ def depth_sentence(finding: Finding, ledger: voice.Ledger) -> str:
 # ---------------------------------------------------------------------------
 
 
+def trend_sentence(finding: Finding, ledger: voice.Ledger, *, season: int) -> str:
+    detail = finding.detail
+    phrase = ledger.describe("trend", finding.band_value,
+                             subject=finding.subject, aspect=finding.aspect)
+    # "this season" while it is running; "over 2025" once the span is closed,
+    # because a direction of travel from a finished season is a different
+    # claim -- and a finished one takes the past tense.
+    running = detail["label"] == "season"
+    when = "this season" if running else f"over {season - 1}"
+    side = detail["side"]
+    return _render("trend", ledger, subject=finding.subject, aspect=finding.aspect,
+                   fields={
+                       "club": finding.club,
+                       "possessive": g.possessive(finding.club),
+                       "side": side,
+                       "side_cap": side[:1].upper() + side[1:],
+                       "verb": "is" if running else "was",
+                       "phrase": phrase or "much as it was",
+                       "recent": fmt.epa(detail["recent"]),
+                       "baseline": fmt.epa(detail["baseline"]),
+                       "when": when,
+                       "when_cap": when[:1].upper() + when[1:],
+                   })
+
+
+def trend_notes(found, ledger: voice.Ledger, *, season: int) -> list[str]:
+    return [trend_sentence(finding, ledger, season=season) for finding in found]
+
+
 def contrast_note(pair, ledger: voice.Ledger) -> str:
     """A club's strength set against its weakness, in one breath.
 

@@ -45,6 +45,12 @@ RANK_EDGE = 6
 PLAYER_EDGE = 75.0
 # A unit holding less than this share of its usual snaps is worth remarking on.
 HEALTH_EDGE = 0.95
+# Games a club needs before a direction of travel means anything. Two windows
+# of three, so the first three and the last three do not overlap: a "trend"
+# built from overlapping windows is mostly the same games compared to itself.
+MIN_TREND_GAMES = 6
+# How much EPA per play must move before it is worth calling a trend.
+TREND_EDGE = 0.04
 # Findings kept per subject, by kind.
 BUDGET = {
     "team": 3,
@@ -262,6 +268,43 @@ def unit_stat_findings(unit_rows, offense: str, defense: str, *,
                     kind_of_value=row.kind, scale="team_rank",
                     rank=cell.rank, teams=cell.teams, club=team))
     return rank_and_trim(found, "section", budget=budget)
+
+
+def trend_findings(series: dict, teams: Iterable[str], *, label: str = "season",
+                   rate: str = "epa_per_play", rolling: int = 3,
+                   minimum: int = MIN_TREND_GAMES,
+                   edge: float = TREND_EDGE) -> list[Finding]:
+    """Which way a unit has been moving, once there are enough games to say.
+
+    The last three games against the first three, each a properly summed ratio
+    rather than a mean of per-game rates. The windows must not overlap, or a
+    "trend" is largely the same games compared with themselves, which is why
+    `minimum` is twice the rolling window.
+
+    A defense improves by allowing less, so its change is flipped: positive
+    always means a unit is getting better, whichever side it plays.
+    """
+    found: list[Finding] = []
+    column = f"{rate}_rolling{rolling}"
+    for team in teams:
+        for side in ("offense", "defense"):
+            frame = (series.get(team) or {}).get(f"{label}:{side}:{rate}")
+            if frame is None or getattr(frame, "empty", True) or column not in frame:
+                continue
+            values = [v for v in frame[column].tolist() if _finite(v) is not None]
+            if len(values) < minimum:
+                continue
+            first, last = float(values[rolling - 1]), float(values[-1])
+            change = (last - first) if side == "offense" else (first - last)
+            if abs(change) < edge:
+                continue
+            found.append(Finding(
+                subject=f"{team} {side}", kind="section", aspect=f"trend:{side}",
+                label=f"{rate} trend", value=last, kind_of_value="epa",
+                scale="trend", band_value=change, club=team,
+                detail={"side": side, "recent": last, "baseline": first,
+                        "label": label, "team": team}))
+    return found
 
 
 # ---------------------------------------------------------------------------

@@ -318,9 +318,38 @@ MARKET_GAP = Scale("market_gap", "at_least", (
     )),
 ))
 
+
+# Keyed by how much a unit's rate has moved between its first three games and
+# its last three, in EPA per play, signed so that positive is always improving
+# whichever side of the ball it describes.
+TREND = Scale("trend", "at_least", (
+    (0.10, "surging", (
+        "clearly improving", "trending up hard", "on the way up",
+        "moving in the right direction fast",
+    )),
+    # Tense-neutral throughout: these describe a span that may be this season
+    # or a finished one, and "a little worse lately over 2025" is neither.
+    (0.04, "improving", (
+        "drifting upward", "quietly improving", "edging forward",
+        "moving the right way",
+    )),
+    (-0.04, "steady", (
+        "steady", "holding its level", "much as it was throughout",
+        "going neither way",
+    )),
+    (-0.10, "slipping", (
+        "drifting the wrong way", "sliding", "edging backwards",
+        "moving the wrong way",
+    )),
+    (-99.0, "collapsing", (
+        "falling away", "trending down hard", "getting worse quickly",
+        "coming apart",
+    )),
+))
+
 SCALES = {s.key: s for s in (TEAM_RANK, TEAM_VERDICT, UNIT_RANK, EDGE, PLAYER,
                              AVAILABILITY, SPECIAL_TEAMS, CONFIDENCE,
-                             MARKET_GAP)}
+                             MARKET_GAP, TREND)}
 
 
 # --------------------------------------------------------------------------
@@ -450,8 +479,18 @@ DRIVER_TEMPLATES = (
     "{label} accounts for {points} of the gap, to {team}",
 )
 
+TREND_TEMPLATES = (
+    "{possessive} {side} {verb} {phrase} {when}: {recent} over the last three "
+    "games against {baseline} over the first three",
+    "{when_cap}, {possessive} {side} {verb} {phrase} — {recent} across the "
+    "last three games against {baseline} across the first three",
+    "{side_cap}, {club}: {phrase} {when}, {recent} over the last three games "
+    "against {baseline} over the first three",
+)
+
 TEMPLATES = {
     "team": TEAM_TEMPLATES,
+    "trend": TREND_TEMPLATES,
     "team_verdict": TEAM_VERDICT_TEMPLATES,
     "unit_matchup": UNIT_MATCHUP_TEMPLATES,
     "player": PLAYER_TEMPLATES,
