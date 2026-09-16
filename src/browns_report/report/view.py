@@ -507,6 +507,9 @@ def player_tables(data, club: str, window: str = "season") -> list[dict[str, Any
             rows.append({
                 "player": card.player, "status": card.status, "elevated": card.elevated,
                 "unit": card.unit, "values": values, "cells": cells,
+                # What share of his unit's snaps he takes: a card exists to
+                # explain a unit's number, and that is the part a note needs.
+                "share": card.share,
                 "percentile": None if pct_row is None else pct_row.get(f"{headline}_pct"),
             })
         tables.append({"key": key, "title": spec["title"], "columns": columns,

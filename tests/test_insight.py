@@ -119,6 +119,9 @@ BANK_FIELDS = {
         preposition_cap="In the passing game"),
     "player": dict(player="Jerry Jeudy", possessive="Jerry Jeudy's",
                    label="EPA per target", figure="−1.522", percentile="3rd"),
+    "player_share": dict(player="Jerry Jeudy", possessive="Jerry Jeudy's",
+                         label="EPA per target", figure="−1.522",
+                         percentile="3rd", share="84%"),
     "health": dict(club="CLE", possessive="CLE's", unit="cornerbacks",
                    unit_cap="Cornerbacks", preposition="at cornerback", verb="are",
                    pronoun="their", availability="89.6%", names="Denzel Ward"),
@@ -151,6 +154,7 @@ BANK_SCALE = {
     "trend": voice.TREND,
     "unit_matchup": voice.EDGE,
     "player": voice.PLAYER,
+    "player_share": voice.PLAYER,
     "health": voice.AVAILABILITY,
     "special_teams_margin": voice.SPECIAL_TEAMS,
     "special_teams_rate": voice.UNIT_RANK,
@@ -575,3 +579,11 @@ def test_a_designation_reads_as_english_after_a_name():
     uncertain = notes._designations([("Jacob Parrish", "Questionable", 0.65)],
                                     fallback="doubtful", with_chance=True)
     assert uncertain == ["Jacob Parrish questionable (65% to play)"]
+
+
+def test_no_player_phrasing_assumes_the_measure_is_unnamed():
+    """"is elite here on EPA per target" -- "here" stands in for the measure,
+    so a frame that also names it says the same thing twice."""
+    for _, name, phrasings in voice.PLAYER.bands:
+        for phrase in phrasings:
+            assert not phrase.endswith(" here"), f"{name}: {phrase}"

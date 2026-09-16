@@ -356,6 +356,7 @@ def player_findings(tables, team: str, *, edge: float = PLAYER_EDGE) -> list[Fin
                     scale="player", percentile=percentile, club=team,
                     detail={"unit": row["unit"], "team": team,
                             "table": table["key"], "title": table["title"],
+                            "share": row.get("share"),
                             "status": row.get("status")}))
     return rank_and_trim(found, "player", per_subject=True)
 

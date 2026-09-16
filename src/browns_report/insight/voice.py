@@ -207,28 +207,28 @@ EDGE = Scale("edge", "at_least", (
 # Keyed by percentile among qualified players at the position.
 PLAYER = Scale("player", "at_least", (
     (90.0, "elite", (
-        "among the best at the position", "elite here", "in the position's top tier",
+        "among the best at the position", "elite", "in the position's top tier",
         "as good as the position gets", "near the top of the position",
         "one of the league's best at this",
     )),
     (75.0, "strong", (
-        "well above the position's average", "strong here",
-        "clearly better than most at the position", "a plus performer here",
+        "well above the position's average", "strong",
+        "clearly better than most at the position", "a plus performer",
         "comfortably above the position", "better than most at the position",
     )),
     (25.0, "middling", (
-        "about average for the position", "unremarkable here",
+        "about average for the position", "unremarkable",
         "in the middle of the position", "ordinary for the position",
-        "neither a strength nor a weakness here",
+        "neither a strength nor a weakness",
     )),
     (10.0, "weak", (
         "below the position's average", "worse than most at the position",
-        "a weak point here", "short of the position's middle",
+        "a weak point", "short of the position's middle",
         "on the wrong side of the position",
     )),
     (0.0, "worst", (
         "among the worst at the position", "close to the bottom of the position",
-        "a glaring weakness here", "at the foot of the position",
+        "a glaring weakness", "at the foot of the position",
         "as poor as the position gets",
     )),
 ))
@@ -417,6 +417,18 @@ PLAYER_TEMPLATES = (
     "{player} sits at the {percentile} percentile in {label} ({figure}) — {phrase}",
 )
 
+# Used when the player's share of his unit's snaps is known. A card exists to
+# explain a unit's number, so how much of that unit he actually is belongs in
+# the sentence.
+PLAYER_SHARE_TEMPLATES = (
+    "{player}, on {share} of the unit's snaps, is {phrase}: {label} {figure}, "
+    "{percentile} percentile",
+    "{player} takes {share} of the unit's snaps and is {phrase} on {label}: "
+    "{figure}, {percentile} percentile",
+    "on {share} of the unit's snaps, {player} is {phrase} — {label} {figure}, "
+    "{percentile} percentile",
+)
+
 # `{names}` already carries each man's designation, because a frame that
 # supplied "out" or "missing" itself called a doubtful player ruled out.
 HEALTH_TEMPLATES = (
@@ -521,6 +533,7 @@ TEMPLATES = {
     "team_verdict": TEAM_VERDICT_TEMPLATES,
     "unit_matchup": UNIT_MATCHUP_TEMPLATES,
     "player": PLAYER_TEMPLATES,
+    "player_share": PLAYER_SHARE_TEMPLATES,
     "health": HEALTH_TEMPLATES,
     "special_teams_margin": SPECIAL_TEAMS_MARGIN_TEMPLATES,
     "special_teams_phase": SPECIAL_TEAMS_PHASE_TEMPLATES,

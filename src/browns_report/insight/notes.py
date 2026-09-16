@@ -147,7 +147,9 @@ def unit_sentence(finding: Finding, ledger: voice.Ledger) -> str:
 def player_sentence(finding: Finding, ledger: voice.Ledger) -> str:
     phrase = ledger.describe("player", finding.percentile,
                              subject=finding.subject, aspect=finding.aspect)
-    return _render("player", ledger, subject=finding.subject, aspect=finding.aspect,
+    share = finding.detail.get("share")
+    bank = "player_share" if share is not None and share == share else "player"
+    return _render(bank, ledger, subject=finding.subject, aspect=finding.aspect,
                    fields={
                        "player": finding.subject,
                        "possessive": g.possessive(finding.subject),
@@ -155,6 +157,7 @@ def player_sentence(finding: Finding, ledger: voice.Ledger) -> str:
                        "label": g.lower_first(finding.label),
                        "figure": _figure(finding),
                        "percentile": g.ordinal(round(finding.percentile or 0)),
+                       "share": fmt.pct(share, 0),
                    })
 
 
