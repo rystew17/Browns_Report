@@ -294,3 +294,14 @@ def test_no_written_sentence_is_printed_twice(rendered):
     sentences = _note_sentences(html)
     repeated = {s for s in sentences if sentences.count(s) > 1}
     assert not repeated, repeated
+
+
+def test_rendering_twice_writes_the_same_words(rendered, settings):
+    """The voice keeps state -- a ledger of what the page has already said --
+    so that variety spreads across a document. That state must not leak into
+    the output: the same bundle has to produce the same words every time, or
+    the report stops being reproducible.
+    """
+    bundle, data, first, _ = rendered
+    again = render(bundle, data, output_dir=settings.output_dir).read_text(encoding="utf-8")
+    assert _note_sentences(again) == _note_sentences(first)

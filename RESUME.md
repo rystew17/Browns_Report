@@ -563,3 +563,16 @@ rate, which is the most distinctive thing the injury read-out knows and was
 not reaching prose at all. `notes.STATUS_PHRASES` makes a designation read as
 English after a name: "Dillon Gabriel on injured reserve", not "Dillon Gabriel
 injured reserve".
+
+## Reproducibility survived the ledger
+
+The voice keeps state -- a ledger of what the page has already said -- which
+is what spreads variety across a document. That state must not leak into the
+output. Verified on the week 2 build with a pinned cutoff:
+
+    browns-report build --date today --as-of 2026-09-16T04:00:00+00:00 --no-live
+
+Two runs differ on exactly one line, the footer's generation stamp and run id;
+the bundle fingerprint is identical and so are all 65 sentences.
+`test_rendering_twice_writes_the_same_words` renders one bundle twice and
+compares the prose, so this cannot regress quietly.
