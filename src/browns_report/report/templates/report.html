@@ -412,6 +412,12 @@
     {% for paragraph in game_note %}<p>{{ paragraph }}</p>{% endfor %}
   </div>
   {% endif %}
+  {% if projection_note %}
+  <h3>Projection</h3>
+  <div class="note">
+    {% for paragraph in projection_note %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+  {% endif %}
   <div class="strip">{{ record_card(team) }}{{ record_card(opp) }}</div>
 
   <h3>Team stats</h3>

@@ -145,6 +145,11 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
     written["health_notes"] = notes.health_notes(health_found, ledger)
     written["depth_notes"] = notes.depth_notes(
         findings.depth_findings(data.depth_flags, teams, data.unit_health), ledger)
+    # Stage 7 fills `data.projection`; until it does this renders nothing, and
+    # the prose for it is already written and tested against the contract in
+    # `insight.projection`.
+    written["projection_note"] = notes.projection_note(
+        getattr(data, "projection", None), ledger)
     written["player_notes"] = {
         club: notes.player_notes(
             findings.player_findings(player_tables[club], club), ledger)
@@ -181,20 +186,20 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                for offense, defense in (teams, teams[::-1])},
         match_keys=["weighted", "shrunk", *view.keys_for(view.KEY_STATS), "matchup", "worth",
                     *[spec.metric for spec in matchups.UNIT_MATCHUPS], "st_oa_per_game",
-                    "pythagorean", "rank", "notes"],
+                    "pythagorean", "rank", "notes", "projection"],
         profile_keys=["weighted", "shrunk", *view.keys_for(*[specs for _, groups in view.PROFILE_SECTIONS
-                                                   for _, specs in groups]), "rank"],
+                                                   for _, specs in groups]), "rank", "notes"],
         unit_keys=["weighted", "shrunk", *view.keys_for(view.UNIT_STATS[2],
                                               *[specs for _, _, specs in view.UNIT_SECTIONS]),
-                   "matchup", "worth", "pass_grid", "run_lanes", "rank"],
-        st_keys=["weighted", *view.keys_for(view.SPECIAL_TEAMS_ROWS), "rank"],
+                   "matchup", "worth", "pass_grid", "run_lanes", "rank", "notes"],
+        st_keys=["weighted", *view.keys_for(view.SPECIAL_TEAMS_ROWS), "rank", "notes"],
         health=view.health_rows(data.unit_health, teams),
         depth={club: view.depth_rows(data.depth.get(club), data.snap_shares.get(club),
                                      data.depth_moves.get(club), data.injuries.get(club))
                for club in teams},
-        health_keys=["unit_health", "play_rate", "depth_movement", "depth_vs_usage"],
+        health_keys=["unit_health", "play_rate", "depth_movement", "depth_vs_usage", "notes"],
         players=player_tables, **written,
-        player_keys=["cards", "player_sources", "percentile"],
+        player_keys=["cards", "player_sources", "percentile", "notes"],
         play_rate=lambda status, practice: matchup_play_rate(bundle, status, practice),
         games_played={team: view.games_played(data.windows, team) for team in teams},
         glossary=view.glossary(),

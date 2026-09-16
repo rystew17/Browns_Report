@@ -18,7 +18,8 @@ from typing import Any, Iterable
 import pandas as pd
 
 from browns_report.insight import findings as findings_mod
-from browns_report.metrics import blend, coaching, plays, results, shrink
+from browns_report.metrics import blend, coaching, depth as depth_mod, plays, results, shrink
+from browns_report.metrics import select_cards as cards_mod
 from browns_report.metrics import injury_base_rates as rates_mod
 # Aliased: `depth_rows` builds a local list called `players`.
 from browns_report.metrics import players as player_metrics
@@ -713,10 +714,15 @@ def glossary() -> dict[str, str]:
                      f"under one percent, Questionable about two thirds and higher when he practiced "
                      f"fully. A thin cell falls back to the status alone; every figure carries its "
                      f"sample.",
-        "cards": "Who gets a table: about fifteen on offense and fifteen on defense, plus the kicker "
-                 "and punter. A player taking at least 35% of his unit's snaps is in on usage alone; "
-                 "the club's depth chart fills the rest of the template in rank order; anyone ruled "
-                 "out is dropped and his replacement marked elevated.",
+        "cards": f"Who gets a table: about fifteen on offense and fifteen on defense, plus the "
+                 f"kicker and punter. A player taking at least "
+                 f"{cards_mod.USAGE_THRESHOLD:.0%} of his unit's snaps is in on usage alone. "
+                 f"The club's chart then fills what is left, in the order those players actually "
+                 f"play rather than in the order the chart lists them -- Cleveland's chart carries "
+                 f"a fullback at his own slot and a running back who has not taken a snap, so both "
+                 f"slot order and rank order hand the card to a man who does not carry the ball. "
+                 f"Rank breaks ties only among players with no snaps at all. Anyone ruled out is "
+                 f"dropped and his replacement marked elevated.",
         "player_sources": "Efficiency figures are computed from the play rows and summed before they "
                           "are divided. Tackles, sacks, passes defensed and kicking are counting stats "
                           "as nflverse publishes them, because the play columns this report carries do "
@@ -734,17 +740,33 @@ def glossary() -> dict[str, str]:
                       f"ranks almost nobody in September. Below it a player is not ranked at all.",
         "depth_movement": "What changed on the club's own depth chart since a week earlier: promoted, "
                           "demoted, new to the chart or removed from it.",
-        "depth_vs_usage": "Where the chart and the snaps disagree: a player listed first who played "
-                          "less than 35% of his unit's snaps, or a player at or above that share who "
-                          "is not listed first anywhere. Clubs publish depth charts and let them "
-                          "drift; snaps are what happened.",
+        "depth_vs_usage": f"Where the chart and the snaps disagree, measured against the unit "
+                          f"rather than against a fixed bar. A share here is of the unit's own "
+                          f"snaps, so what a starter's workload looks like depends on how many "
+                          f"players the unit carries: a quarterback takes almost all of his unit's "
+                          f"snaps while a cornerback in a four-man room takes about a third of his "
+                          f"and still plays every down. So a listed starter is flagged when he "
+                          f"works below {depth_mod.RELATIVE_STARTER:.0%} of what the busiest "
+                          f"player in his own unit does, and a player who is not listed first "
+                          f"anywhere is flagged when he out-snaps every listed starter in his "
+                          f"unit. Clubs publish depth charts and let them drift; snaps are what "
+                          f"happened. A player the injury report has ruled out or called doubtful "
+                          f"is left alone -- his snaps are light for a reason already given.",
         "notes": f"The written notes are assembled from figures already on the page, never "
                  f"generated -- every rank and rate in a sentence is the one printed beside it. "
                  f"A figure is remarked on only when it sits within {findings_mod.RANK_EDGE} of "
                  f"either end of the league, and each subject keeps at most "
                  f"{findings_mod.BUDGET['team']} of them: with forty metrics per team something "
                  f"always looks remarkable, so reporting the most extreme reports noise. The "
-                 f"wording varies so a page does not read like a form letter; the claim does not.",
+                 f"wording varies so a page does not read like a form letter; the claim does not. "
+                 f"Variety comes from the phrasings in a band, the shape of the sentence, and a "
+                 f"ledger of what the page has already said, so the report works through its whole "
+                 f"vocabulary before repeating any of it -- and still renders identically twice.",
+        "projection": "A projection states the home team's margin, what the market closed at, what "
+                      "drives the gap, and how the model has done on games held out of its own "
+                      "fitting. The last of those is not optional: a margin with no record behind "
+                      "it is described as a read on the two teams, never as a forecast, and a model "
+                      "that does not beat the closing line says so in the same sentence.",
         "rank": "The small grey number beside a figure is its rank, 1 best: among all 32 teams, or "
                 "among the players at that position who cleared the workload minimum. Cells are "
                 "tinted by where that rank falls in its own field -- strongest for the top and bottom "

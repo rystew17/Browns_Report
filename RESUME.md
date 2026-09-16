@@ -440,3 +440,38 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
   "EPA per dropback" is both a team's own figure and what it allows, and a
   sentence lifted out of its table said only "CLE is 31st in EPA per dropback"
   -- twice, about opposite units (`render_html._disambiguated`).
+
+## The projection seam (built before Stage 7, deliberately)
+
+* `insight.projection` is the contract Stage 7 fills: `ProjectedGame`,
+  `Driver`, `Backtest`. Nothing in `insight` knows how a model was fitted, so
+  the whole prose path is written and tested against a hand-built instance
+  before any model exists. Stage 7 has only to populate `data.projection`; the
+  renderer already passes it and the template already renders it when present.
+* **One sign convention, stated once.** Every margin is the home team's:
+  positive favors the home side, matching how nflverse states a spread.
+  Converting at each call site is how a report ends up confidently backing the
+  wrong team, so `margin_for(team)` is the only way to flip it.
+* **The honesty rule is in the type.** `market_margin` and `Backtest` are
+  fields, not extras. `backtest_sentence` says plainly when the model is "no
+  better than" the closing line, and a projection with no held-out record says
+  so rather than going quiet -- a number with no track record is the one a
+  reader most needs warning about.
+* Two more scales: `CONFIDENCE` (on win probability, read whichever side the
+  model likes) and `MARKET_GAP` (on the distance from the close, which is what
+  says whether a projection adds anything the market has not priced).
+
+## Glossary entries that had gone stale
+
+Two were describing rules the code no longer ran, which is worse than no
+glossary at all:
+
+* `depth_vs_usage` still quoted the flat 35% bar after the rule became
+  unit-relative; it now quotes `depth.RELATIVE_STARTER` and explains why a
+  fixed bar cannot work across units.
+* `cards` said the chart fills the template "in rank order" after selection
+  moved to usage order; it now names the fullback-and-injured-back case that
+  forced the change and quotes `select_cards.USAGE_THRESHOLD`.
+
+Every glossary entry interpolates the constant it describes, so neither can
+drift again. `notes` is now listed on every page that carries notes.

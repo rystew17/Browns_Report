@@ -243,8 +243,48 @@ SPECIAL_TEAMS = Scale("special_teams", "at_least", (
     )),
 ))
 
+
+# Keyed by how sure a projection is, whichever side it likes: 0.5 to 1.
+CONFIDENCE = Scale("confidence", "at_least", (
+    (0.80, "commanding", (
+        "a heavy favorite", "strongly favored", "the clear side",
+        "favored by a distance",
+    )),
+    (0.65, "clear", (
+        "a clear favorite", "favored by some way", "the better side here",
+        "comfortably the likelier winner",
+    )),
+    (0.55, "slight", (
+        "a slight favorite", "narrowly favored", "the marginally likelier side",
+        "a shade the better side",
+    )),
+    (0.0, "coinflip", (
+        "close to a coin flip", "a genuine toss-up", "as even as games get",
+        "too close to call",
+    )),
+))
+
+# Keyed by how far a projection sits from the closing line, in points. This is
+# the number that says whether a model is telling a reader anything the market
+# has not already priced.
+MARKET_GAP = Scale("market_gap", "at_least", (
+    (3.0, "wide", (
+        "a real disagreement with the market", "a long way from the closing line",
+        "well clear of the market",
+    )),
+    (1.5, "some", (
+        "a little clear of the market", "modestly off the closing line",
+        "a mild disagreement",
+    )),
+    (0.0, "aligned", (
+        "in line with the market", "close to the closing line",
+        "saying what the market says", "no argument with the close",
+    )),
+))
+
 SCALES = {s.key: s for s in (TEAM_RANK, UNIT_RANK, EDGE, PLAYER,
-                             AVAILABILITY, SPECIAL_TEAMS)}
+                             AVAILABILITY, SPECIAL_TEAMS, CONFIDENCE,
+                             MARKET_GAP)}
 
 
 # --------------------------------------------------------------------------
@@ -346,6 +386,27 @@ DEPTH_UNLISTED_TEMPLATES = (
     "{share} of the snaps {preposition}",
 )
 
+PROJECTION_TEMPLATES = (
+    "{favorite} by {margin} over {underdog}, {confidence} to win — {phrase}",
+    "the model makes {favorite} {margin} better than {underdog} and gives them "
+    "{confidence} — {phrase}",
+    "{phrase_cap}: {favorite} by {margin} over {underdog}, {confidence} to win",
+)
+
+MARKET_TEMPLATES = (
+    "against a close of {market}, the model makes it {model} — {phrase}",
+    "the market closed {market} and the model says {model}: {phrase}",
+    "{phrase_cap} — {model} against a close of {market}",
+)
+
+# None of these opens on the figure: a sentence beginning with a numeral
+# ("3.1 points of it is pass protection") reads as a table cell, not prose.
+DRIVER_TEMPLATES = (
+    "{label} is worth {points} of that to {team}",
+    "{label} swings {points} of it in {possessive} favor",
+    "{label} accounts for {points} of the gap, to {team}",
+)
+
 TEMPLATES = {
     "team": TEAM_TEMPLATES,
     "unit_matchup": UNIT_MATCHUP_TEMPLATES,
@@ -353,6 +414,9 @@ TEMPLATES = {
     "health": HEALTH_TEMPLATES,
     "special_teams_margin": SPECIAL_TEAMS_MARGIN_TEMPLATES,
     "special_teams_rate": SPECIAL_TEAMS_RATE_TEMPLATES,
+    "projection": PROJECTION_TEMPLATES,
+    "market": MARKET_TEMPLATES,
+    "driver": DRIVER_TEMPLATES,
     "depth_listed": DEPTH_LISTED_TEMPLATES,
     "depth_unlisted": DEPTH_UNLISTED_TEMPLATES,
 }

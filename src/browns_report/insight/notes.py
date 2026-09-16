@@ -307,3 +307,112 @@ def sample_sentence(*, game, played: dict[str, int], teams: Iterable[str]) -> st
     return g.sentence(
         f"Read it against the sample: {counted} into {game.season}, so "
         f"{game.season - 1} still carries weight in every weighted figure")
+
+
+# ---------------------------------------------------------------------------
+# Projections
+# ---------------------------------------------------------------------------
+
+
+def _points(value: float) -> str:
+    """A margin in points, unsigned -- the sentence names who it favors."""
+    return f"{abs(float(value)):.1f}"
+
+
+def projection_note(projected, ledger: voice.Ledger) -> list[str]:
+    """What the model says, what the market says, and how the model has done.
+
+    Stage 7 fits the model; this only words it. The order is deliberate: the
+    projection, then the disagreement with the close, then the reasons, then
+    the held-out record -- so a reader never meets a confident number before
+    meeting the evidence for trusting it.
+    """
+    if projected is None:
+        return []
+    subject = f"{projected.away}@{projected.home}"
+    parts: list[str] = []
+
+    confidence = ledger.describe("confidence", projected.confidence,
+                                 subject=subject, aspect="confidence")
+    phrase = confidence or "the likelier side"
+    headline = _render("projection", ledger, subject=subject, aspect="headline",
+                       fields={
+                           "favorite": projected.favorite,
+                           "underdog": projected.underdog,
+                           "margin": _points(projected.spread),
+                           "confidence": fmt.pct(projected.confidence, 0),
+                           "phrase": phrase,
+                           "phrase_cap": phrase[:1].upper() + phrase[1:],
+                       })
+    line = [headline]
+    if projected.total is not None:
+        line.append(g.sentence(f"The total projects {projected.total:.1f}"))
+    parts.append(g.join_sentences(line))
+
+    gap = projected.market_gap
+    if gap is not None:
+        market_phrase = ledger.describe("market_gap", abs(gap), subject=subject,
+                                        aspect="market") or "in line with the market"
+        parts.append(_render("market", ledger, subject=subject, aspect="market",
+                             fields={
+                                 "market": _spread_text(projected.market_margin,
+                                                        projected.home, projected.away),
+                                 "model": _spread_text(projected.margin,
+                                                       projected.home, projected.away),
+                                 "phrase": market_phrase,
+                                 "phrase_cap": market_phrase[:1].upper() + market_phrase[1:],
+                             }))
+
+    drivers = projected.leading_drivers[:findings_budget("projection")]
+    if drivers:
+        said = []
+        for driver in drivers:
+            team = projected.home if driver.points >= 0 else projected.away
+            said.append(_render("driver", ledger, subject=driver.label,
+                                aspect="driver", fields={
+                                    "label": g.lower_first(driver.label),
+                                    "points": f"{_points(driver.points)} points",
+                                    "team": team,
+                                    "possessive": g.possessive(team),
+                                }))
+        parts.append(g.join_sentences(said))
+
+    honesty = backtest_sentence(projected.backtest)
+    if honesty:
+        parts.append(honesty)
+    return parts
+
+
+def _spread_text(margin: float, home: str, away: str) -> str:
+    """A margin as a club and a number: "TB by 8.5"."""
+    club = home if margin >= 0 else away
+    return f"{club} by {_points(margin)}"
+
+
+def backtest_sentence(backtest) -> str:
+    """How the model has done, held out, against the closing line.
+
+    The roadmap's bar is that a projection is measured against the close, so a
+    projection with no record says so rather than going quiet: a number with no
+    track record behind it is the one a reader most needs warning about.
+    """
+    if backtest is None:
+        return g.sentence(
+            "This projection has no held-out record yet, so read it as a "
+            "description of the two teams rather than as a forecast")
+    seasons = f"{backtest.seasons[0]}-{backtest.seasons[1]}"
+    said = [f"Held out over {seasons}, across {g.count_of(backtest.games, 'game')}, "
+            f"the model's margin is off by {backtest.margin_error:.1f} points on average"]
+    if backtest.market_margin_error is not None:
+        verdict = "better than" if backtest.beats_market else "no better than"
+        said.append(f"that is {verdict} the closing line's "
+                    f"{backtest.market_margin_error:.1f}")
+    return g.join_sentences(said)
+
+
+def findings_budget(kind: str) -> int:
+    """How many of a kind the notes will name. Kept in `findings` so the
+    selection rule and the prose cannot drift apart."""
+    from browns_report.insight.findings import BUDGET
+
+    return BUDGET[kind]

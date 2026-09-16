@@ -122,6 +122,11 @@ BANK_FIELDS = {
     "special_teams_rate": dict(club="CLE", possessive="CLE's", phase="punt placement",
                                phase_cap="Punt placement", verb="is", figure="35.8%",
                                rank="27th"),
+    "projection": dict(favorite="TB", underdog="CLE", margin="8.2",
+                       confidence="74%"),
+    "market": dict(market="TB by 8.5", model="TB by 8.2"),
+    "driver": dict(label="pass protection", points="3.1 points", team="CLE",
+                   possessive="CLE's"),
     "depth_listed": dict(club="CLE", possessive="CLE's", player="Jerry Jeudy",
                          slot="receivers", slot_cap="Receivers",
                          preposition="at receiver", share="12.0%"),
@@ -138,6 +143,8 @@ BANK_SCALE = {
     "health": voice.AVAILABILITY,
     "special_teams_margin": voice.SPECIAL_TEAMS,
     "special_teams_rate": voice.UNIT_RANK,
+    "projection": voice.CONFIDENCE,
+    "market": voice.MARKET_GAP,
 }
 
 
@@ -161,10 +168,13 @@ def test_every_template_renders_with_every_phrasing_it_can_be_given(bank):
             fields = dict(BANK_FIELDS[bank])
             if "{phrase}" in template:
                 fields["phrase"] = phrase
+            if "{phrase_cap}" in template:
+                fields["phrase_cap"] = phrase[:1].upper() + phrase[1:]
             rendered = g.sentence(template.format(**fields))
             assert "{" not in rendered and "}" not in rendered
             assert "  " not in rendered, rendered
             assert rendered.endswith("."), rendered
+            # A sentence opening on a numeral reads as a table cell.
             assert rendered[0].isupper(), rendered
             # A phrasing dropped into the wrong frame shows up as a doubled
             # article or a stranded preposition.
@@ -311,3 +321,74 @@ def test_no_sentence_leaves_a_template_field_unfilled(ledger):
     found = findings.unit_findings([_matchup("third_down", 5.0)])
     for sentence in notes.unit_notes(found, ledger):
         assert "{" not in sentence and "}" not in sentence
+
+
+# ---------------------------------------------------------------------------
+# Projections -- the Stage 7 seam
+# ---------------------------------------------------------------------------
+
+
+def _projected(**kwargs):
+    from browns_report.insight import projection as pj
+
+    fields = dict(home="TB", away="CLE", margin=8.2, win_probability=0.74,
+                  total=40.5, market_margin=8.5)
+    fields.update(kwargs)
+    return pj.ProjectedGame(**fields)
+
+
+def test_a_margin_is_always_the_home_margin():
+    """One sign convention, stated once. Converting at each call site is how a
+    report ends up confidently backing the wrong team."""
+    game = _projected()
+    assert game.favorite == "TB" and game.underdog == "CLE"
+    assert game.margin_for("TB") == pytest.approx(8.2)
+    assert game.margin_for("CLE") == pytest.approx(-8.2)
+    away_game = _projected(margin=-3.0)
+    assert away_game.favorite == "CLE" and away_game.spread == pytest.approx(3.0)
+    with pytest.raises(KeyError):
+        game.margin_for("PIT")
+
+
+def test_confidence_reads_the_same_whichever_side_is_liked():
+    assert _projected(win_probability=0.74).confidence == pytest.approx(0.74)
+    assert _projected(win_probability=0.26).confidence == pytest.approx(0.74)
+
+
+def test_the_market_gap_says_whether_the_model_adds_anything():
+    assert _projected(margin=8.2, market_margin=8.5).market_gap == pytest.approx(-0.3)
+    assert _projected(market_margin=None).market_gap is None
+
+
+def test_drivers_come_back_largest_first_and_ties_break_on_the_label():
+    from browns_report.insight import projection as pj
+
+    game = _projected(drivers=(pj.Driver("B", 1.0), pj.Driver("A", 1.0),
+                               pj.Driver("Big", -4.0)))
+    assert [d.label for d in game.leading_drivers] == ["Big", "A", "B"]
+
+
+def test_a_projection_note_states_the_model_the_market_and_the_record(ledger):
+    from browns_report.insight import projection as pj
+
+    game = _projected(
+        drivers=(pj.Driver("Cleveland pass protection", -3.1),),
+        backtest=pj.Backtest(seasons=(2012, 2025), games=3700, margin_error=9.8,
+                             market_margin_error=9.6))
+    text = " ".join(notes.projection_note(game, ledger))
+    assert "TB" in text and "8.2" in text
+    assert "8.5" in text                      # the closing line
+    assert "pass protection" in text          # why
+    assert "9.8" in text and "9.6" in text     # the held-out record
+    assert "no better than" in text           # and it does not overclaim
+
+
+def test_a_projection_with_no_record_says_so(ledger):
+    """A number with no track record is the one a reader most needs warning
+    about, so silence is not an option."""
+    text = " ".join(notes.projection_note(_projected(), ledger))
+    assert "no held-out record" in text
+
+
+def test_no_projection_produces_no_note(ledger):
+    assert notes.projection_note(None, ledger) == []
