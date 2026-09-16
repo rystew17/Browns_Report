@@ -247,3 +247,50 @@ def test_every_source_is_listed(rendered):
 def test_table_headers_are_scoped_without_corrupting_thead(rendered):
     _, _, html, _ = rendered
     assert "<thead>" in html and 'scope="col"ead' not in html
+
+
+def _note_sentences(html: str) -> list[str]:
+    """Every written sentence on the page, tags and entities stripped."""
+    import html as html_mod
+
+    blocks = re.findall(r'<ul class="notes">(.*?)</ul>', html, re.S)
+    items = [li for block in blocks for li in re.findall(r"<li>(.*?)</li>", block, re.S)]
+    for note in re.findall(r'<div class="note">(.*?)</div>', html, re.S):
+        items += re.findall(r"<p>(.*?)</p>", note, re.S)
+    return [html_mod.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", item)).strip())
+            for item in items]
+
+
+def test_the_written_notes_read_as_english(rendered):
+    """A prose lint over the page itself.
+
+    Every rule here is a bug that reached a built report: a stranded template
+    field, a doubled article, a sentence with no full stop, a mid-sentence
+    capital, and a finished season described in the present tense. Reading the
+    output by eye found them; this is what stops them coming back.
+    """
+    _, _, html, _ = rendered
+    sentences = _note_sentences(html)
+    assert len(sentences) > 20, f"only {len(sentences)} written sentences on the page"
+
+    for sentence in sentences:
+        assert "{" not in sentence and "}" not in sentence, sentence
+        assert "  " not in sentence, sentence
+        assert sentence[0].isupper(), sentence
+        assert sentence.rstrip().endswith((".", "?")), sentence
+        lowered = sentence.lower()
+        for doubled in (" the the ", " a a ", " is is ", " of of ", " in in ",
+                        " for for ", " at at ", " an an ", " to to "):
+            assert doubled not in lowered, (doubled, sentence)
+        # A span that is over takes the past tense.
+        if re.search(r"over 20\d\d", lowered):
+            assert " is " not in lowered and " are " not in lowered, sentence
+
+
+def test_no_written_sentence_is_printed_twice(rendered):
+    """Sixty-odd sentences drawn from one vocabulary; two identical ones mean
+    the ledger stopped spreading its choices."""
+    _, _, html, _ = rendered
+    sentences = _note_sentences(html)
+    repeated = {s for s in sentences if sentences.count(s) > 1}
+    assert not repeated, repeated
