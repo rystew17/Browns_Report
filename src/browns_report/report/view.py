@@ -23,6 +23,7 @@ from browns_report.metrics import select_cards as cards_mod
 from browns_report.metrics import injury_base_rates as rates_mod
 # Aliased: `depth_rows` builds a local list called `players`.
 from browns_report.metrics import players as player_metrics
+from browns_report.metrics import matchups as matchups_mod
 from browns_report.metrics.injuries import match_key
 from browns_report.metrics.profile import DIRECTIONS, WindowProfile
 from browns_report.metrics.units_map import UNIT_LABELS, UNITS, side_for_slot, slot_order
@@ -603,6 +604,32 @@ def provenance_rows(bundle) -> list[dict[str, Any]]:
             "status": item.get("http_status"),
         })
     return sorted(rows, key=lambda r: (r["what"], r["url"]))
+
+
+def page_glossary_keys() -> dict[str, list[str]]:
+    """Which definitions each page shows, keyed by the name the template uses.
+
+    Built here rather than inline in the renderer so a test can check every
+    key against `glossary()`. A key with no entry renders as nothing at all,
+    which is the quietest way for a definition to go missing.
+    """
+    return {
+        "match_keys": ["weighted", "shrunk", *keys_for(KEY_STATS), "matchup", "worth",
+                       *[spec.metric for spec in matchups_mod.UNIT_MATCHUPS],
+                       "st_oa_per_game", "pythagorean", "rank", "notes", "projection"],
+        "profile_keys": ["weighted", "shrunk",
+                         *keys_for(*[specs for _, groups in PROFILE_SECTIONS
+                                     for _, specs in groups]),
+                         "rank", "notes", "contrast"],
+        "unit_keys": ["weighted", "shrunk",
+                      *keys_for(UNIT_STATS[2],
+                                *[specs for _, _, specs in UNIT_SECTIONS]),
+                      "matchup", "worth", "pass_grid", "run_lanes", "rank", "notes"],
+        "st_keys": ["weighted", *keys_for(SPECIAL_TEAMS_ROWS), "rank", "notes"],
+        "health_keys": ["unit_health", "play_rate", "depth_movement",
+                        "depth_vs_usage", "notes"],
+        "player_keys": ["cards", "player_sources", "percentile", "notes"],
+    }
 
 
 def glossary() -> dict[str, str]:

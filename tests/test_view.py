@@ -29,3 +29,18 @@ def test_a_zero_total_never_prints_a_rank_however_high_the_tie_lands(rank):
     """
     assert view.counts_as_notable(rank, 0) is False
     assert view.counts_as_notable(rank, 0.0) is False
+
+
+def test_every_definition_a_page_asks_for_exists():
+    """A glossary key with no entry renders as nothing at all, which is the
+    quietest way for a definition to go missing off a page."""
+    glossary = view.glossary()
+    missing = {key for keys in view.page_glossary_keys().values()
+               for key in keys if key not in glossary}
+    assert not missing, f"no glossary entry for: {sorted(missing)}"
+
+
+def test_every_definition_is_shown_somewhere():
+    """An entry no page asks for is one nobody will ever read."""
+    shown = {key for keys in view.page_glossary_keys().values() for key in keys}
+    assert not (set(view.glossary()) - shown), sorted(set(view.glossary()) - shown)
