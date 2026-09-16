@@ -587,3 +587,24 @@ def test_no_player_phrasing_assumes_the_measure_is_unnamed():
     for _, name, phrasings in voice.PLAYER.bands:
         for phrase in phrasings:
             assert not phrase.endswith(" here"), f"{name}: {phrase}"
+
+
+def test_the_likeliest_exact_margins_come_back_likeliest_first():
+    """The NFL's key numbers are why the margin distribution is empirical and
+    not normal, so the order must not depend on dict insertion."""
+    game = _projected(key_numbers={7: 0.09, 3: 0.11, 10: 0.05, 6: 0.05})
+    assert game.key_number_odds == ((3, 0.11), (7, 0.09), (6, 0.05), (10, 0.05))
+
+
+def test_a_model_knows_whether_it_beat_the_close_and_the_baseline():
+    from browns_report.insight import projection as pj
+
+    better = pj.Backtest(seasons=(2012, 2025), games=3700, margin_error=9.4,
+                         market_margin_error=9.6, log_loss=0.64,
+                         baseline_log_loss=0.69)
+    assert better.beats_market is True and better.beats_baseline is True
+    worse = pj.Backtest(seasons=(2012, 2025), games=3700, margin_error=9.8,
+                        market_margin_error=9.6)
+    assert worse.beats_market is False
+    # With nothing to compare against, it claims nothing.
+    assert worse.beats_baseline is None

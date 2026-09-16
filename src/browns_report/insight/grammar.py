@@ -85,10 +85,6 @@ def article(word: str) -> str:
     return "an" if lowered[0] in "aeiou" else "a"
 
 
-def with_article(word: str) -> str:
-    return f"{article(word)} {word}"
-
-
 def oxford(items: Iterable[str], conjunction: str = "and") -> str:
     """"A", "A and B", "A, B and C" -- no comma before a two-item join."""
     parts = [str(item) for item in items if str(item).strip()]

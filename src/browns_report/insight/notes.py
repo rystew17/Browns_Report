@@ -29,7 +29,7 @@ from typing import Any, Iterable
 
 from browns_report.insight import grammar as g
 from browns_report.insight import voice
-from browns_report.insight.findings import Finding
+from browns_report.insight.findings import BUDGET, Finding
 from browns_report.metrics.units_map import UNIT_LABELS
 from browns_report.report import format as fmt
 
@@ -465,7 +465,7 @@ def projection_note(projected, ledger: voice.Ledger) -> list[str]:
                                  "phrase_cap": market_phrase[:1].upper() + market_phrase[1:],
                              }))
 
-    drivers = projected.leading_drivers[:findings_budget("projection")]
+    drivers = projected.leading_drivers[:BUDGET["projection"]]
     if drivers:
         said = []
         for driver in drivers:
@@ -510,11 +510,3 @@ def backtest_sentence(backtest) -> str:
         said.append(f"that is {verdict} the closing line's "
                     f"{backtest.market_margin_error:.1f}")
     return g.join_sentences(said)
-
-
-def findings_budget(kind: str) -> int:
-    """How many of a kind the notes will name. Kept in `findings` so the
-    selection rule and the prose cannot drift apart."""
-    from browns_report.insight.findings import BUDGET
-
-    return BUDGET[kind]
