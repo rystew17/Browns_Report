@@ -367,6 +367,9 @@ TEAM_TEMPLATES = (
     "{subject} ranks {rank} in {label} at {figure} — {phrase}",
     "at {figure}, {subject} is {rank} in {label} — {phrase}",
     "{subject} sits {rank} in {label} ({figure}) — {phrase}",
+    "in {label}, {subject} is {phrase}: {figure}, {rank}",
+    "{subject}, {phrase} in {label}: {figure}, {rank}",
+    "measured on {label}, {subject} is {phrase} — {figure}, {rank}",
 )
 
 # The metric is the subject in all of these, so they take TEAM_VERDICT.
@@ -374,6 +377,8 @@ TEAM_VERDICT_TEMPLATES = (
     "{label} for {subject}: {phrase} — {figure}, {rank}",
     "{label} is {phrase} for {subject}: {figure}, {rank}",
     "{label} is {phrase} for {subject} — {figure}, {rank}",
+    "for {subject}, {label} is {phrase}: {figure}, {rank}",
+    "{label}, {rank} for {subject}: {phrase} at {figure}",
 )
 
 UNIT_MATCHUP_TEMPLATES = (
@@ -396,6 +401,10 @@ UNIT_MATCHUP_TEMPLATES = (
     "{preposition_cap}, {offense} ({offense_rank}) against {defense} "
     "({defense_rank}) projects {projection} against a league {league}, "
     "{phrase} for the {holder} {side} and worth {worth}",
+
+    "the meeting {preposition} projects {projection} where the league makes "
+    "{league}: {offense} is {offense_rank}, {defense} {defense_rank} — "
+    "{phrase} for the {holder} {side}, worth {worth}",
 )
 
 PLAYER_TEMPLATES = (
@@ -404,6 +413,8 @@ PLAYER_TEMPLATES = (
     "{possessive} {label} is {figure}, {percentile} percentile — {phrase}",
     "at {figure} {label}, {player} is {phrase} ({percentile} percentile)",
     "{player} is {phrase} — {label} {figure}, {percentile} percentile",
+    "on {label}, {player} is {phrase}: {figure}, {percentile} percentile",
+    "{player} sits at the {percentile} percentile in {label} ({figure}) — {phrase}",
 )
 
 # `{names}` already carries each man's designation, because a frame that
@@ -415,6 +426,8 @@ HEALTH_TEMPLATES = (
     "snaps, with {names}",
     "{unit_cap}: {phrase} for {club} at {availability} of {pronoun} usual "
     "snaps, {names}",
+    "with {names}, {possessive} {unit} {verb} {phrase} — {availability} of "
+    "{pronoun} usual snaps",
 )
 
 # Two banks, because only the all-phases margin is stated per game over
