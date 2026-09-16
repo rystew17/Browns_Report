@@ -172,29 +172,56 @@ def blended_shares(current: pd.DataFrame | None, prior: pd.DataFrame | None,
             .reset_index(drop=True))
 
 
+RELATIVE_STARTER = 0.6
+
+
 def disagreements(listed_rows: pd.DataFrame, shares: pd.DataFrame,
-                  *, min_share: float = 0.35) -> pd.DataFrame:
+                  *, relative: float = RELATIVE_STARTER) -> pd.DataFrame:
     """Where the chart and the snaps tell different stories.
 
-    Two kinds, both worth seeing: a player listed first at his slot who played
-    less than `min_share` of his unit's snaps, and a player at or above that
-    share who is not listed first anywhere.
+    A share is of the *unit's* snaps, so what a starter's workload looks like
+    depends on how many players the unit carries: a quarterback takes about 95%
+    of his unit's snaps, while a cornerback in a four-man room takes about 30%
+    of his while playing every down. A single threshold across all units
+    therefore flagged every legitimate CB1 as a discrepancy, so each player is
+    measured against the busiest player in his own unit instead.
+
+    Two kinds, both worth seeing: a listed starter working well below what the
+    unit's busiest player does, and a player who is not listed first anywhere
+    yet out-snaps every listed starter in his unit.
     """
+    columns = ["player", "unit", "listed_rank", "share", "flag"]
     if listed_rows.empty or shares.empty:
-        return pd.DataFrame(columns=["player", "unit", "listed_rank", "share", "flag"])
+        return pd.DataFrame(columns=columns)
 
     share_by_player = shares.set_index("player")["share"].to_dict()
+    unit_top = shares.groupby("unit")["share"].max().to_dict()
     starters = listed_rows[listed_rows["rank"] == 1]
+
     rows = []
+    listed_best: dict[str, float] = {}
     for row in starters.itertuples():
         share = share_by_player.get(row.player)
-        if share is not None and share < min_share:
+        if share is None or pd.isna(share):
+            continue
+        listed_best[row.unit] = max(listed_best.get(row.unit, 0.0), float(share))
+        top = unit_top.get(row.unit)
+        if top and float(share) < relative * float(top):
             rows.append({"player": row.player, "unit": row.unit, "listed_rank": 1,
-                         "share": share, "flag": "listed first, played less"})
+                         "share": float(share),
+                         "flag": "listed first, played less"})
+
     listed_first = set(starters["player"])
     for row in shares.itertuples():
-        if (row.share is not None and pd.notna(row.share) and row.share >= min_share
-                and row.player not in listed_first and row.unit not in (None, "ST")):
+        share = row.share
+        if share is None or pd.isna(share) or row.unit in (None, "ST"):
+            continue
+        if row.player in listed_first:
+            continue
+        # Out-snapping every listed starter in the unit is the disagreement;
+        # merely taking a rotation share is not.
+        if float(share) > listed_best.get(row.unit, float("inf")):
             rows.append({"player": row.player, "unit": row.unit, "listed_rank": None,
-                         "share": row.share, "flag": "played, not listed first"})
-    return pd.DataFrame(rows)
+                         "share": float(share),
+                         "flag": "played, not listed first"})
+    return pd.DataFrame(rows, columns=columns)

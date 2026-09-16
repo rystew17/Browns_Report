@@ -231,6 +231,14 @@
 {% macro share_text(abbr) %}{{ fmtv(1 - blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ this_year }} · {{ fmtv(blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ last_year }}{% endmacro %}
 
 {#- Weighted first, with rank; the raw seasons beside it without ranks. -#}
+{% macro note_list(sentences) %}
+{% if sentences %}
+<ul class="notes">
+  {% for sentence in sentences %}<li>{{ sentence }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
 {% macro profile_table(rows, title) %}
 <div class="scroll">
 <table>
@@ -488,6 +496,7 @@
   {% for group, rows in groups %}
   <h3>{{ group }}</h3>
   {{ profile_table(rows, group) }}
+  {{ note_list(section_notes.get(group)) }}
   {% endfor %}
   {% endfor %}
 
@@ -504,11 +513,7 @@
 
   <h2 class="section">{{ advanced_title }}</h2>
   {{ matchup_table(board[offense], offense, defense) }}
-  {% if unit_notes[offense] %}
-  <ul class="notes">
-    {% for sentence in unit_notes[offense] %}<li>{{ sentence }}</li>{% endfor %}
-  </ul>
-  {% endif %}
+  {{ note_list(unit_notes[offense]) }}
 
   {% for key, title, rows in units[offense] %}
   <h3>{{ title }}</h3>
@@ -642,6 +647,8 @@
   {% endif %}
   {% endfor %}
 
+  {{ note_list(health_notes) }}
+  {{ note_list(depth_notes) }}
   {{ gloss(health_keys) }}
 </section>
 
@@ -677,6 +684,7 @@
       </tbody>
     </table>
   </div>
+  {{ note_list(st_notes) }}
   {{ gloss(st_keys) }}
 </section>
 
@@ -723,11 +731,7 @@
   <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Totals are the counting line as published. Rates are computed from the play rows and carry their rank against everyone at the position who has done enough work to be ranked — so a figure reads as good or bad, not just as a number. Next Gen Stats figures appear only for players who met NGS's own qualifier; a dash means no source carries it, never zero.</p>
   {% for abbr in teams %}
   <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
-  {% if player_notes[abbr] %}
-  <ul class="notes">
-    {% for sentence in player_notes[abbr] %}<li>{{ sentence }}</li>{% endfor %}
-  </ul>
-  {% endif %}
+  {{ note_list(player_notes[abbr]) }}
   {% for table in players[abbr] %}
   {{ player_table(table, abbr) }}
   {% endfor %}

@@ -2,42 +2,222 @@
 
 Every sentence here is assembled from figures that are already on the page:
 the same rank, the same rate, the same points-per-game the tables print. The
-wording varies (`insight.voice`); the claim does not. Nothing is generated,
-so the same game produces the same words forever, and a reader can check any
-sentence against the table beside it.
+wording varies (`insight.voice`) and the mechanics are handled once
+(`insight.grammar`); the claim does not change. Nothing is generated, so the
+same game produces the same words forever, and a reader can check any sentence
+against the table beside it.
 
-Three kinds of note:
+One note builder per block of the report:
 
-* **The game note** -- three short paragraphs: who these teams are, what
-  decides the game, and what should temper it.
+* **The game note** -- three paragraphs on the Matchup page: who these teams
+  are, what decides the game, and what should temper it.
+* **Section notes** -- what stands out in each block of Team Profiles.
 * **Unit notes** -- one sentence per matchup where an edge was called.
-* **Player notes** -- one sentence for a carded player whose headline figure
-  is far from his position's middle.
+* **Health and depth notes** -- which units are short-handed, and where a
+  club's own chart disagrees with its snap counts.
+* **Special-teams notes** -- the phases that are actually worth field position.
+* **Player notes** -- a carded player whose headline figure is far from his
+  position's middle.
+
+A single `voice.Ledger` is threaded through all of them, so the page works
+through its whole vocabulary before it repeats a phrasing anywhere.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Iterable
 
+from browns_report.insight import grammar as g
 from browns_report.insight import voice
 from browns_report.insight.findings import Finding
+from browns_report.metrics.units_map import UNIT_LABELS
 from browns_report.report import format as fmt
+
+# How a matchup reads as a prepositional phrase, so a sentence can say "on
+# third down" rather than "in third down". Keyed by the matchup's own key.
+MATCHUP_PREPOSITIONS = {
+    "pass": "in the passing game",
+    "run": "in the running game",
+    "protection": "in protection",
+    "explosive": "on explosive passes",
+    "third_down": "on third down",
+    "red_zone": "in the red zone",
+}
+
+# How a unit reads as a prepositional phrase. English does not use one
+# preposition here: it is "at quarterback" but "in the backfield" and "on the
+# offensive line", and "on the backfield" reached the page.
+UNIT_PREPOSITIONS = {
+    "QB": "at quarterback",
+    "RB": "in the backfield",
+    "WR": "at receiver",
+    "TE": "at tight end",
+    "OL": "on the offensive line",
+    "DL": "on the defensive line",
+    "LB": "at linebacker",
+    "CB": "at cornerback",
+    "S": "at safety",
+    "ST": "on special teams",
+}
+
+# Special-teams rows named as a phase a sentence can use. The row labels are
+# built for a table column ("Special teams over average, per game"), which
+# reads badly as the subject of a sentence.
+PHASE_NAMES = {
+    "st_oa_per_game": "special teams",
+    "fg_rate": "place-kicking",
+    "xp_rate": "extra points",
+    "punt_inside20_rate": "punt placement",
+    "fg_epa_oa": "field goals",
+    "xp_epa_oa": "extra points",
+    "punt_epa_oa": "punting",
+    "punt_return_epa_oa": "punt returns",
+    "kick_return_epa_oa": "kick returns",
+    "kick_coverage_epa_oa": "kick coverage",
+}
 
 
 def _figure(finding: Finding) -> str:
     return fmt.value(finding.value, finding.kind_of_value)
 
 
-def _phrase(label: str) -> str:
-    """A metric label as it reads mid-sentence.
+def _render(bank: str, ledger: voice.Ledger, *, subject: str, aspect: str,
+            fields: dict[str, Any]) -> str:
+    """Fill one of a bank's templates and finish it as a sentence.
 
-    Lower-casing the whole label turns "EPA per target" into "epa per target"
-    and "CPOE" into "cpoe", so a label that opens on an acronym is left alone.
+    `str.format` raises on a field a template wants and the caller did not
+    supply, which is deliberate: a bank and its callers have to stay in step,
+    and a test renders every template against every phrasing to prove they do.
     """
-    head = label.split(" ", 1)[0]
-    if len(head) > 1 and head.isupper():
-        return label
-    return label[:1].lower() + label[1:]
+    template = ledger.template(bank, subject=subject, aspect=aspect)
+    return g.sentence(template.format(**fields))
+
+
+# ---------------------------------------------------------------------------
+# Sentences
+# ---------------------------------------------------------------------------
+
+
+def team_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    phrase = ledger.describe(finding.scale or "team_rank", finding.reading,
+                             subject=finding.subject, aspect=finding.aspect)
+    return _render("team", ledger, subject=finding.subject, aspect=finding.aspect,
+                   fields={
+                       "subject": finding.subject,
+                       "phrase": phrase or "notable",
+                       "label": g.lower_first(finding.label),
+                       "figure": _figure(finding),
+                       "rank": g.ordinal(finding.rank),
+                   })
+
+
+def unit_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    matchup = finding.detail["matchup"]
+    phrase = ledger.describe("edge", abs(finding.worth or 0.0),
+                             subject=finding.subject, aspect=finding.aspect)
+    preposition = MATCHUP_PREPOSITIONS.get(
+        matchup.spec.key, f"in {g.lower_first(matchup.spec.title)}")
+    side = "offense" if matchup.edge == "offense" else "defense"
+    return _render("unit_matchup", ledger, subject=finding.subject,
+                   aspect=finding.aspect, fields={
+                       "metric": matchup.spec.title,
+                       "offense": matchup.offense.team,
+                       "offense_rank": g.ordinal(matchup.offense.rank),
+                       "defense": matchup.defense.team,
+                       "defense_rank": g.ordinal(matchup.defense.rank),
+                       "projection": fmt.value(matchup.expectation, matchup.spec.kind),
+                       "league": fmt.value(matchup.league, matchup.spec.kind),
+                       "phrase": phrase or "an edge",
+                       "holder": matchup.edge_team,
+                       "side": side,
+                       "worth": _worth_unsigned(matchup),
+                       "preposition": preposition,
+                       "preposition_cap": preposition[:1].upper() + preposition[1:],
+                   })
+
+
+def player_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    phrase = ledger.describe("player", finding.percentile,
+                             subject=finding.subject, aspect=finding.aspect)
+    return _render("player", ledger, subject=finding.subject, aspect=finding.aspect,
+                   fields={
+                       "player": finding.subject,
+                       "possessive": g.possessive(finding.subject),
+                       "phrase": phrase or "notable",
+                       "label": g.lower_first(finding.label),
+                       "figure": _figure(finding),
+                       "percentile": g.ordinal(round(finding.percentile or 0)),
+                   })
+
+
+def health_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    unit = finding.detail["unit"]
+    club = finding.club
+    phrase = ledger.describe("availability", finding.band_value,
+                             subject=finding.subject, aspect=finding.aspect)
+    label = g.lower_first(unit.label)
+    # Each man keeps his own designation. Listing a doubtful player under
+    # "missing" tells the reader the injury report does not.
+    who = []
+    if finding.detail.get("missing"):
+        who.append(f"{g.oxford_capped(finding.detail['missing'], 3)} out")
+    if finding.detail.get("doubtful"):
+        who.append(f"{g.oxford_capped(finding.detail['doubtful'], 2)} doubtful")
+    return _render("health", ledger, subject=finding.subject, aspect=finding.aspect,
+                   fields={
+                       "club": club,
+                       "possessive": g.possessive(club),
+                       "unit": label,
+                       "unit_cap": unit.label,
+                       "preposition": UNIT_PREPOSITIONS.get(unit.unit, f"on the {label}"),
+                       "verb": g.verb(unit.label, "is", "are"),
+                       # A plural unit takes "their usual snaps", not "its".
+                       "pronoun": g.verb(unit.label, "its", "their"),
+                       "phrase": phrase or "short-handed",
+                       "availability": fmt.pct(finding.band_value),
+                       "names": g.oxford(who) or "nobody confirmed out",
+                   })
+
+
+def special_teams_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    phase = PHASE_NAMES.get(finding.aspect, g.lower_first(finding.label))
+    phrase = ledger.describe(finding.scale or "unit_rank", finding.reading,
+                             subject=finding.subject, aspect=finding.aspect)
+    # Only the all-phases figure is a per-game margin over average; the rest
+    # are rates, and saying "35.8% a game over average" of one was false.
+    bank = ("special_teams_margin" if finding.scale == "special_teams"
+            else "special_teams_rate")
+    return _render(bank, ledger, subject=finding.subject,
+                   aspect=finding.aspect, fields={
+                       "club": finding.club,
+                       "possessive": g.possessive(finding.club),
+                       "phase": phase,
+                       "phase_cap": phase[:1].upper() + phase[1:],
+                       # Agrees with the phase, never with the club: "TB are
+                       # 3rd in special teams" was on the page.
+                       "verb": g.verb(phase, "is", "are"),
+                       "phrase": phrase or "unremarkable",
+                       "figure": _figure(finding),
+                       "rank": g.ordinal(finding.rank),
+                   })
+
+
+def depth_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+    detail = finding.detail
+    listed_first = detail.get("listed_rank") == 1
+    bank = "depth_listed" if listed_first else "depth_unlisted"
+    unit = detail.get("unit")
+    slot = g.lower_first(UNIT_LABELS.get(unit, unit or "the unit"))
+    return _render(bank, ledger, subject=finding.subject, aspect=finding.aspect,
+                   fields={
+                       "club": finding.club,
+                       "possessive": g.possessive(finding.club),
+                       "player": detail.get("player", finding.subject),
+                       "slot": slot,
+                       "slot_cap": slot[:1].upper() + slot[1:],
+                       "preposition": UNIT_PREPOSITIONS.get(unit, f"at {slot}"),
+                       "share": fmt.pct(finding.band_value),
+                   })
 
 
 def _worth_unsigned(matchup) -> str:
@@ -51,90 +231,79 @@ def _worth_unsigned(matchup) -> str:
     return fmt.worth(matchup).replace(fmt.MINUS, "").replace("+", "")
 
 
-def team_sentence(finding: Finding, *, avoid: list[str]) -> str:
-    phrase = voice.describe_rank(finding.rank, subject=finding.subject,
-                                 aspect=finding.aspect, avoid=avoid)
-    if phrase:
-        avoid.append(phrase)
-    return (f"{finding.subject} is {phrase} in {_phrase(finding.label)} "
-            f"({_figure(finding)}, {fmt.ordinal(finding.rank)}).")
-
-
-def unit_sentence(finding: Finding, *, avoid: list[str]) -> str:
-    matchup = finding.detail["matchup"]
-    phrase = voice.describe_edge(finding.worth, subject=finding.subject,
-                                 aspect=finding.aspect, avoid=avoid)
-    if phrase:
-        avoid.append(phrase)
-    side = "offense" if matchup.edge == "offense" else "defense"
-    holder = matchup.edge_team
-    worth = _worth_unsigned(matchup)
-    return (f"{_phrase(matchup.spec.title)}: {matchup.offense.team} "
-            f"({fmt.ordinal(matchup.offense.rank)}) against {matchup.defense.team} "
-            f"({fmt.ordinal(matchup.defense.rank)}) projects "
-            f"{fmt.value(matchup.expectation, matchup.spec.kind)} against a league "
-            f"{fmt.value(matchup.league, matchup.spec.kind)} — {phrase} for the "
-            f"{holder} {side}, worth {worth}.")
-
-
-def player_sentence(finding: Finding, *, avoid: list[str]) -> str:
-    phrase = voice.describe_player(finding.percentile, subject=finding.subject,
-                                   aspect=finding.aspect, avoid=avoid)
-    if phrase:
-        avoid.append(phrase)
-    return (f"{finding.subject} is {phrase}: {_phrase(finding.label)} "
-            f"{_figure(finding)}, {fmt.number(finding.percentile, 0)} percentile.")
+# ---------------------------------------------------------------------------
+# Notes, one builder per block
+# ---------------------------------------------------------------------------
 
 
 def game_note(*, game, records, team_findings_by_club, matchup_findings,
-              health, weighted_note: str) -> list[str]:
+              health_findings, sample_note: str, ledger: voice.Ledger) -> list[str]:
     """Three paragraphs, each built from figures the page also prints."""
     team, opponent = game.team, game.opponent
     parts: list[str] = []
-    avoid: list[str] = []
 
-    home_record = records.get(game.home)
-    away_record = records.get(game.away)
-    opening = (f"{game.away} ({away_record.label if away_record else '0-0'}) at "
-               f"{game.home} ({home_record.label if home_record else '0-0'}), "
-               f"week {game.week}.")
+    home = records.get(game.home)
+    away = records.get(game.away)
+    opening = [f"{game.away} ({away.label if away else '0-0'}) at "
+               f"{game.home} ({home.label if home else '0-0'}), week {game.week}"]
     for club in (team, opponent):
-        findings = team_findings_by_club.get(club, [])
-        if findings:
-            opening += " " + team_sentence(findings[0], avoid=avoid)
-    parts.append(opening)
+        found = team_findings_by_club.get(club, [])
+        if found:
+            opening.append(team_sentence(found[0], ledger))
+    parts.append(g.join_sentences(opening))
 
     if matchup_findings:
-        biggest = matchup_findings[0]
-        # An em dash, not a colon: the unit sentence opens with its own
-        # "passing game:" label, and "What decides it: passing game:" reads badly.
-        decides = "What decides it — " + unit_sentence(biggest, avoid=avoid)
+        lead = ledger.connective("lead", subject=str(game.week))
+        # `g.lower_first` because these continue a sentence: "What decides
+        # it — In the passing game" put a capital in the middle of one.
+        decides = [f"{lead} — {g.lower_first(unit_sentence(matchup_findings[0], ledger))}"]
         if len(matchup_findings) > 1:
-            second = matchup_findings[1]
-            decides += " Behind it, " + unit_sentence(second, avoid=avoid)
-        parts.append(decides)
+            nxt = ledger.connective("next", subject=str(game.week))
+            decides.append(
+                f"{nxt}, {g.lower_first(unit_sentence(matchup_findings[1], ledger))}")
+        parts.append(g.join_sentences(decides))
 
-    caveats = [weighted_note]
-    hurt = []
-    for club in (team, opponent):
-        for unit in health.get(club, []):
-            if unit.availability is not None and unit.availability < 0.9 and unit.missing:
-                names = ", ".join(p.player for p in unit.missing[:2])
-                # No verb: the unit labels run singular ("Quarterback") and
-                # plural ("Receivers") alike, and "quarterback are at" reads badly.
-                hurt.append(f"{club} {unit.label.lower()}, "
-                            f"{fmt.pct(unit.availability)} available ({names} out)")
-    if hurt:
-        caveats.append("Short-handed: " + "; ".join(hurt) + ".")
-    parts.append(" ".join(caveats))
-    return parts
+    caveats = [sample_note]
+    if health_findings:
+        caveats.extend(health_sentence(f, ledger) for f in health_findings[:2])
+    parts.append(g.join_sentences(caveats))
+    return [p for p in parts if p]
 
 
-def unit_notes(matchup_findings) -> list[str]:
-    avoid: list[str] = []
-    return [unit_sentence(finding, avoid=avoid) for finding in matchup_findings]
+def section_notes(findings_by_section, ledger: voice.Ledger) -> dict[str, list[str]]:
+    """One short note per block of the Team Profiles page."""
+    return {title: [team_sentence(f, ledger) for f in found]
+            for title, found in findings_by_section.items() if found}
 
 
-def player_notes(findings) -> list[str]:
-    avoid: list[str] = []
-    return [player_sentence(finding, avoid=avoid) for finding in findings]
+def unit_notes(matchup_findings, ledger: voice.Ledger) -> list[str]:
+    return [unit_sentence(finding, ledger) for finding in matchup_findings]
+
+
+def player_notes(findings, ledger: voice.Ledger) -> list[str]:
+    return [player_sentence(finding, ledger) for finding in findings]
+
+
+def health_notes(findings, ledger: voice.Ledger) -> list[str]:
+    return [health_sentence(finding, ledger) for finding in findings]
+
+
+def depth_notes(findings, ledger: voice.Ledger) -> list[str]:
+    return [depth_sentence(finding, ledger) for finding in findings]
+
+
+def special_teams_notes(findings, ledger: voice.Ledger) -> list[str]:
+    return [special_teams_sentence(finding, ledger) for finding in findings]
+
+
+def sample_sentence(*, game, played: dict[str, int], teams: Iterable[str]) -> str:
+    """How much season the weighted figures actually rest on.
+
+    The page explains the blend itself; this says what it is a blend *of*,
+    which is the part a reader needs in September.
+    """
+    counted = g.oxford([f"{club} {g.count_of(played.get(club, 0), 'game')}"
+                        for club in teams])
+    return g.sentence(
+        f"Read it against the sample: {counted} into {game.season}, so "
+        f"{game.season - 1} still carries weight in every weighted figure")

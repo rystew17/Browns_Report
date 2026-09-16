@@ -2,59 +2,138 @@
 
 Thirty players and a dozen units all described as "above average" is
 technically correct and reads like a form letter. This module holds every
-phrasing a note can reach for, so the same finding can be said several ways
-and a page reads like prose rather than a template.
+phrasing and every sentence shape a note can reach for, so the same finding
+can be said many ways and a page reads like prose.
 
-Three rules keep variety from becoming imprecision, carried over from
-guards-report, which shipped the bug the third one prevents.
+Variety comes from three places, which multiply:
+
+* **Bands** -- what the claim is, and the several ways to word it.
+* **Templates** -- the shape of the sentence itself, so two notes in the same
+  band do not merely swap an adjective inside an identical frame.
+* **The ledger** -- what the page has already used, so a document exhausts its
+  vocabulary before it repeats any of it.
+
+Four rules keep variety from becoming imprecision. The first three are carried
+over from guards-report, which shipped the bug the third one prevents.
 
 **Variety is in the wording, never in the claim.** Every phrasing inside one
 band means the same thing. If two phrasings would leave a reader with
 different beliefs, they belong to different bands.
 
-**A subject reads the same way every time.** The choice is a stable hash of
-the subject and the thing being described -- not a random draw, not a
-rotation -- so one team's page is consistent with itself and identical
-between builds. Python's builtin `hash` is unusable here: string hashing is
-salted per process, so the same report would word itself differently on every
-run.
+**A subject reads the same way every time.** The choice starts from a stable
+hash of the subject and the aspect -- not a random draw, not a rotation -- so a
+report is identical between builds. Python's builtin `hash` is unusable here:
+string hashing is salted per process, so the same report would word itself
+differently on every run.
 
 **Neighbours differ.** A stable hash alone still hands the same adjective to
-two units in a row often enough to notice, so the caller passes what it has
-already used and the picker steps to its next choice.
+two units in a row often enough to notice.
+
+**A team is not a unit.** A club described in unit vocabulary produces "CLE is
+one of the better units in points per game", so the two scales are kept apart.
 """
 
 from __future__ import annotations
 
 import zlib
+from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-# --------------------------------------------------------------------------
-# Bands
-# --------------------------------------------------------------------------
-# Keyed by rank among the 32 clubs. The band is the claim; the list is only
-# how it can be said. Each entry completes "the unit is ...".
 
-RANK_BANDS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
+@dataclass(frozen=True)
+class Scale:
+    """A ladder of claims, each with the several ways it can be said.
+
+    `mode` says how a value meets a band: ranks count up from the best, so they
+    match at or below a limit; percentiles and margins match at or above.
+    """
+
+    key: str
+    mode: str                       # "at_most" or "at_least"
+    bands: tuple[tuple[float, str, tuple[str, ...]], ...]
+
+    def band(self, value) -> tuple[str, tuple[str, ...]] | None:
+        if value is None:
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if number != number:            # NaN
+            return None
+        for limit, name, phrasings in self.bands:
+            if (number <= limit) if self.mode == "at_most" else (number >= limit):
+                return name, phrasings
+        return None
+
+
+# --------------------------------------------------------------------------
+# Scales
+# --------------------------------------------------------------------------
+
+# Keyed by rank among the 32 clubs. Completes "{club} is ...".
+TEAM_RANK = Scale("team_rank", "at_most", (
     (3, "elite", (
-        "one of the best in the league", "elite", "among the very best",
-        "a genuine strength", "as good as any",
+        "elite", "among the very best", "one of the league's best",
+        "a genuine strength", "as good as any", "near the top of the league",
+        "in the league's top tier", "a real strength", "about as good as it gets",
     )),
     (8, "strong", (
-        "clearly above average", "strong", "one of the better units",
-        "comfortably better than most", "a plus unit",
+        "clearly above average", "strong", "comfortably better than most",
+        "solidly above the league", "better than most",
+        "on the strong side of the league", "a plus", "well clear of average",
     )),
     (13, "above", (
-        "a shade above average", "modestly above average", "slightly better than most",
-        "on the right side of average", "a little better than the middle",
+        "a shade above average", "modestly above average",
+        "slightly better than most", "on the right side of average",
+        "a little better than the middle", "marginally above the league",
+        "a touch better than most",
     )),
     (20, "middling", (
         "middle of the pack", "average", "unremarkable", "close to the league norm",
-        "neither a strength nor a weakness",
+        "neither a strength nor a weakness", "squarely average",
+        "in the middle of the league", "ordinary",
     )),
     (25, "below", (
         "below average", "a little worse than most", "on the wrong side of average",
-        "short of the league norm", "a modest weakness",
+        "short of the league norm", "a modest weakness", "slightly below the league",
+        "a touch worse than most",
+    )),
+    (29, "poor", (
+        "poor", "clearly below average", "a real weakness", "well short of the league",
+        "badly below the norm", "some way below average", "a problem",
+    )),
+    (33, "worst", (
+        "among the worst in the league", "close to the bottom", "a glaring weakness",
+        "one of the league's worst", "at the bottom of the league", "as bad as it gets",
+        "near the foot of the league", "a severe weakness",
+    )),
+))
+
+# The same ladder, worded about a unit rather than a club.
+UNIT_RANK = Scale("unit_rank", "at_most", (
+    (3, "elite", (
+        "one of the best units in the league", "elite", "among the very best",
+        "a genuine strength", "as good as any unit in the league",
+        "in the league's top tier", "a real strength",
+    )),
+    (8, "strong", (
+        "clearly above average", "strong", "one of the better units",
+        "comfortably better than most", "a plus unit", "well clear of average",
+    )),
+    (13, "above", (
+        "a shade above average", "modestly above average",
+        "slightly better than most units", "on the right side of average",
+        "a little better than the middle",
+    )),
+    (20, "middling", (
+        "middle of the pack", "average", "unremarkable", "close to the league norm",
+        "neither a strength nor a weakness", "squarely average",
+    )),
+    (25, "below", (
+        "below average", "a little worse than most units",
+        "on the wrong side of average", "short of the league norm",
+        "a modest weakness",
     )),
     (29, "poor", (
         "poor", "clearly below average", "one of the weaker units",
@@ -62,114 +141,296 @@ RANK_BANDS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     )),
     (33, "worst", (
         "among the worst in the league", "close to the bottom", "a glaring weakness",
-        "one of the league's worst", "the bottom of the league",
+        "one of the league's worst units", "the bottom of the league",
     )),
-)
+))
 
-# Keyed by what a matchup gap is worth, in points per game.
-EDGE_BANDS: tuple[tuple[float, str, tuple[str, ...]], ...] = (
+# Keyed by what a matchup gap is worth, in points per game or percentage
+# points. Completes "-- {phrase} for the CLE defense".
+EDGE = Scale("edge", "at_least", (
     (6.0, "decisive", (
         "a mismatch", "the sort of gap that decides games", "a decisive edge",
-        "a lopsided meeting",
+        "a lopsided meeting", "the clearest edge on the board", "a gulf",
+        "an outright mismatch",
     )),
     (3.0, "clear", (
         "a clear edge", "a meaningful advantage", "the better of it by some way",
-        "a solid advantage",
+        "a solid advantage", "a real edge", "comfortably the better of it",
     )),
     (1.0, "slight", (
         "a slight edge", "a modest advantage", "the better of it",
-        "a small but real advantage",
+        "a small but real advantage", "a narrow edge",
+        "the thin end of an advantage",
     )),
     (0.0, "marginal", (
         "barely an edge at all", "a marginal advantage", "the thinnest of edges",
+        "an edge in name only", "next to nothing",
     )),
-)
+))
 
 # Keyed by percentile among qualified players at the position.
-PLAYER_BANDS: tuple[tuple[float, str, tuple[str, ...]], ...] = (
+PLAYER = Scale("player", "at_least", (
     (90.0, "elite", (
-        "among the best at the position", "elite by this measure",
-        "in the league's top tier", "as good as the position gets",
+        "among the best at the position", "elite here", "in the position's top tier",
+        "as good as the position gets", "near the top of the position",
+        "one of the league's best at this",
     )),
     (75.0, "strong", (
-        "well above the position's average", "strong by this measure",
+        "well above the position's average", "strong here",
         "clearly better than most at the position", "a plus performer here",
+        "comfortably above the position", "better than most at the position",
     )),
     (25.0, "middling", (
-        "about average for the position", "unremarkable by this measure",
-        "in the middle of the position",
+        "about average for the position", "unremarkable here",
+        "in the middle of the position", "ordinary for the position",
+        "neither a strength nor a weakness here",
     )),
     (10.0, "weak", (
         "below the position's average", "worse than most at the position",
-        "a weak point by this measure",
+        "a weak point here", "short of the position's middle",
+        "on the wrong side of the position",
     )),
     (0.0, "worst", (
         "among the worst at the position", "close to the bottom of the position",
-        "a glaring weakness by this measure",
+        "a glaring weakness here", "at the foot of the position",
+        "as poor as the position gets",
     )),
+))
+
+# Keyed by a unit's availability, 0 to 1. Completes "the unit is ...".
+AVAILABILITY = Scale("availability", "at_least", (
+    (0.995, "whole", ("at full strength", "intact", "whole", "untouched")),
+    (0.95, "near", (
+        "close to full strength", "all but intact", "barely touched",
+        "near enough whole",
+    )),
+    # These sit in frames that already count the snaps, so none of them says
+    # "snaps" -- "missing real snaps: 89.6% of its usual snaps" was on the page.
+    (0.85, "dented", (
+        "dented", "short a contributor", "down a piece of the rotation",
+        "missing a real piece",
+    )),
+    (0.70, "thin", (
+        "thin", "short-handed", "noticeably light", "running light",
+    )),
+    (0.0, "gutted", (
+        "badly short-handed", "gutted", "stripped to the reserves",
+        "down to its backups",
+    )),
+))
+
+# Keyed by a phase's special-teams EPA over league average, per game.
+SPECIAL_TEAMS = Scale("special_teams", "at_least", (
+    (1.5, "weapon", (
+        "a weapon", "a genuine edge", "worth real field position",
+        "one of the league's better phases",
+    )),
+    (0.5, "asset", (
+        "an asset", "quietly positive", "on the right side of the ledger",
+        "a small but real plus",
+    )),
+    (-0.5, "neutral", (
+        "neutral", "neither here nor there", "close to league average",
+        "unremarkable",
+    )),
+    (-1.5, "leak", (
+        "a leak", "costing field position", "on the wrong side of the ledger",
+        "a small drain",
+    )),
+    (-99.0, "liability", (
+        "a liability", "genuinely costly", "one of the league's worse phases",
+        "bleeding field position",
+    )),
+))
+
+SCALES = {s.key: s for s in (TEAM_RANK, UNIT_RANK, EDGE, PLAYER,
+                             AVAILABILITY, SPECIAL_TEAMS)}
+
+
+# --------------------------------------------------------------------------
+# Sentence shapes
+# --------------------------------------------------------------------------
+# Each template is a format string over named fields. Every template in a bank
+# must be grammatical with every phrasing in the scale it pairs with, because
+# the picker treats them as interchangeable. A test renders the whole cross
+# product and checks it.
+
+TEAM_TEMPLATES = (
+    "{subject} is {phrase} in {label} ({figure}, {rank})",
+    "{label}: {subject} is {phrase} at {figure}, {rank} in the league",
+    "{subject} ranks {rank} in {label} at {figure} — {phrase}",
+    "at {figure}, {subject} is {rank} in {label} — {phrase}",
+    "{subject} sits {rank} in {label} ({figure}) — {phrase}",
+    "{label} for {subject}: {phrase} — {figure}, {rank}",
 )
 
+UNIT_MATCHUP_TEMPLATES = (
+    "{metric}: {offense} ({offense_rank}) against {defense} ({defense_rank}) "
+    "projects {projection} against a league {league} — {phrase} for the "
+    "{holder} {side}, worth {worth}",
 
-def band_for_rank(rank: int | None) -> tuple[str, tuple[str, ...]] | None:
-    if rank is None:
-        return None
-    for limit, name, phrasings in RANK_BANDS:
-        if rank <= limit:
-            return name, phrasings
-    return None
+    "{metric} goes to the {holder} {side} — {phrase}, worth {worth}. "
+    "{offense} ranks {offense_rank}, {defense} {defense_rank}, and the meeting "
+    "projects {projection} where the league makes {league}",
+
+    "{offense} ({offense_rank}) meets {defense} ({defense_rank}) {preposition}: "
+    "{projection} projected where the league makes {league} — {phrase} for the "
+    "{holder} {side}, worth {worth}",
+
+    "{metric}: {projection} projected against a league {league}. {offense} is "
+    "{offense_rank} and {defense} is {defense_rank} — {phrase} for the "
+    "{holder} {side}, worth {worth}",
+
+    "{preposition_cap}, {offense} ({offense_rank}) against {defense} "
+    "({defense_rank}) projects {projection} against a league {league}, "
+    "{phrase} for the {holder} {side} and worth {worth}",
+)
+
+PLAYER_TEMPLATES = (
+    "{player} is {phrase}: {label} {figure}, {percentile} percentile",
+    "{player}: {label} {figure} — {phrase}, {percentile} percentile",
+    "{possessive} {label} is {figure}, {percentile} percentile — {phrase}",
+    "at {figure} {label}, {player} is {phrase} ({percentile} percentile)",
+    "{player} is {phrase} — {label} {figure}, {percentile} percentile",
+)
+
+# `{names}` already carries each man's designation, because a frame that
+# supplied "out" or "missing" itself called a doubtful player ruled out.
+HEALTH_TEMPLATES = (
+    "{possessive} {unit} {verb} {phrase}: {availability} of {pronoun} usual "
+    "snaps available, {names}",
+    "{club} is {phrase} {preposition} — {availability} of {pronoun} usual "
+    "snaps, with {names}",
+    "{unit_cap}: {phrase} for {club} at {availability} of {pronoun} usual "
+    "snaps, {names}",
+)
+
+# Two banks, because only the all-phases margin is stated per game over
+# average. Saying "35.8% a game over average" of a punt-placement rate was
+# simply false.
+# The phase is the subject in every one of these. These phrasings describe a
+# kicking game -- "a weapon", "a leak" -- so a frame that made the club the
+# subject produced "TB is a genuine edge".
+SPECIAL_TEAMS_MARGIN_TEMPLATES = (
+    "{club} {phase} {verb} {phrase}: {figure} a game against league average, {rank}",
+    "{phase_cap} for {club} {verb} {phrase}: {figure} a game over average, "
+    "{rank} in the league",
+    "{possessive} {phase} {verb} {rank} in the league — {phrase}, {figure} a "
+    "game against average",
+)
+
+SPECIAL_TEAMS_RATE_TEMPLATES = (
+    "{phase_cap} for {club}: {phrase} at {figure}, {rank} in the league",
+    "{club} {phase} {verb} {phrase} — {figure}, {rank}",
+    "{possessive} {phase} {verb} {rank} in the league at {figure} — {phrase}",
+)
+
+# The chart and the snaps disagree in two directions, and they are different
+# sentences: a listed starter who barely plays, and a rotation player the club
+# does not list first anywhere.
+DEPTH_LISTED_TEMPLATES = (
+    "{club} lists {player} first {preposition}, but he has taken only {share} "
+    "of the unit's snaps",
+    "{slot_cap}: {player} is the listed starter for {club} on {share} of the "
+    "unit's snaps",
+    "{player} heads {possessive} chart {preposition}, having played {share} of "
+    "the unit's snaps",
+)
+
+DEPTH_UNLISTED_TEMPLATES = (
+    "{player} has taken {share} of the unit's snaps {preposition} for {club} "
+    "without being listed first anywhere",
+    "{slot_cap}: {player} plays {share} of the unit's snaps for {club} but is "
+    "not the listed starter",
+    "{club} does not list {player} first anywhere, though he has played "
+    "{share} of the snaps {preposition}",
+)
+
+TEMPLATES = {
+    "team": TEAM_TEMPLATES,
+    "unit_matchup": UNIT_MATCHUP_TEMPLATES,
+    "player": PLAYER_TEMPLATES,
+    "health": HEALTH_TEMPLATES,
+    "special_teams_margin": SPECIAL_TEAMS_MARGIN_TEMPLATES,
+    "special_teams_rate": SPECIAL_TEAMS_RATE_TEMPLATES,
+    "depth_listed": DEPTH_LISTED_TEMPLATES,
+    "depth_unlisted": DEPTH_UNLISTED_TEMPLATES,
+}
+
+# How a note joins the one before it, so a paragraph does not read as a list.
+CONNECTIVES = {
+    "lead": ("What decides it", "The game turns on this", "Start here",
+             "The biggest gap on the board", "This is the matchup"),
+    "next": ("Behind it", "Next", "After that", "Then", "Close behind"),
+    "also": ("Also", "Worth noting", "Alongside that", "On top of that"),
+    "but": ("Against that", "On the other hand", "Set against it",
+            "In the other direction"),
+}
 
 
-def band_for_worth(worth: float | None) -> tuple[str, tuple[str, ...]] | None:
-    if worth is None:
-        return None
-    size = abs(worth)
-    for limit, name, phrasings in EDGE_BANDS:
-        if size >= limit:
-            return name, phrasings
-    return None
+# --------------------------------------------------------------------------
+# Picking
+# --------------------------------------------------------------------------
 
 
-def band_for_percentile(percentile: float | None) -> tuple[str, tuple[str, ...]] | None:
-    if percentile is None:
-        return None
-    for limit, name, phrasings in PLAYER_BANDS:
-        if percentile >= limit:
-            return name, phrasings
-    return None
+def _start(subject: str, aspect: str, size: int) -> int:
+    """Where this subject starts in a list of options.
 
-
-def pick(options: Sequence[str], *, subject: str, aspect: str,
-         avoid: Iterable[str] = ()) -> str:
-    """One phrasing, chosen the same way forever for the same subject.
-
-    `avoid` holds what the caller has already used nearby; the picker steps
-    to its next choice rather than repeating, and gives up stepping once it
-    has been round the list.
+    zlib.crc32, not `hash`: Python salts string hashing per process, so the
+    same report would word itself differently on every run.
     """
-    if not options:
-        return ""
-    used = set(avoid)
-    start = zlib.crc32(f"{subject}|{aspect}".encode("utf-8")) % len(options)
-    for step in range(len(options)):
-        candidate = options[(start + step) % len(options)]
-        if candidate not in used:
-            return candidate
-    return options[start]
+    return zlib.crc32(f"{subject}|{aspect}".encode("utf-8")) % max(1, size)
 
 
-def describe_rank(rank: int | None, *, subject: str, aspect: str,
-                  avoid: Iterable[str] = ()) -> str | None:
-    band = band_for_rank(rank)
-    return None if band is None else pick(band[1], subject=subject, aspect=aspect, avoid=avoid)
+class Ledger:
+    """What the page has already said.
 
+    The picker starts from the stable hash of the subject, then takes the
+    least-used option from there. A document therefore works through its whole
+    vocabulary before reusing any of it, and still renders identically twice,
+    because ties break on that fixed starting order rather than on chance.
+    """
 
-def describe_edge(worth: float | None, *, subject: str, aspect: str,
-                  avoid: Iterable[str] = ()) -> str | None:
-    band = band_for_worth(worth)
-    return None if band is None else pick(band[1], subject=subject, aspect=aspect, avoid=avoid)
+    def __init__(self) -> None:
+        self._used: dict[str, int] = {}
 
+    def pick(self, options: Sequence[str], *, subject: str, aspect: str,
+             avoid: Iterable[str] = ()) -> str:
+        if not options:
+            return ""
+        banned = set(avoid)
+        start = _start(subject, aspect, len(options))
+        order = [options[(start + step) % len(options)] for step in range(len(options))]
+        allowed = [o for o in order if o not in banned] or order
+        best = min(range(len(allowed)),
+                   key=lambda i: (self._used.get(allowed[i], 0), i))
+        word = allowed[best]
+        self._used[word] = self._used.get(word, 0) + 1
+        return word
 
-def describe_player(percentile: float | None, *, subject: str, aspect: str,
-                    avoid: Iterable[str] = ()) -> str | None:
-    band = band_for_percentile(percentile)
-    return None if band is None else pick(band[1], subject=subject, aspect=aspect, avoid=avoid)
+    def describe(self, scale: Scale | str, value, *, subject: str, aspect: str,
+                 avoid: Iterable[str] = ()) -> str | None:
+        """The wording for a value on a scale, or None if it is off the scale."""
+        resolved = SCALES[scale] if isinstance(scale, str) else scale
+        band = resolved.band(value)
+        if band is None:
+            return None
+        return self.pick(band[1], subject=subject,
+                         aspect=f"{resolved.key}|{aspect}", avoid=avoid)
+
+    def band_of(self, scale: Scale | str, value) -> str | None:
+        resolved = SCALES[scale] if isinstance(scale, str) else scale
+        band = resolved.band(value)
+        return None if band is None else band[0]
+
+    def template(self, bank: str, *, subject: str, aspect: str = "") -> str:
+        return self.pick(TEMPLATES[bank], subject=subject,
+                         aspect=f"template|{bank}|{aspect}")
+
+    def connective(self, kind: str, *, subject: str) -> str:
+        return self.pick(CONNECTIVES[kind], subject=subject,
+                         aspect=f"connective|{kind}")
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return dict(self._used)

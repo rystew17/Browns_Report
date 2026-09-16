@@ -1,12 +1,15 @@
-"""The written notes: what gets said, and that it is said the same way twice.
+"""The written notes: what gets said, how it is worded, and that it is said
+the same way twice.
 
-No sentence here is generated. These tests pin the two properties that make
-that claim checkable -- the same game produces the same words, and a figure
-in a sentence is a figure on the page.
+No sentence is generated. These tests pin the properties that make the claim
+checkable -- the same game produces the same words, a figure in a sentence is a
+figure on the page -- and the property that makes it readable: every template
+has to be grammatical with every phrasing it can be paired with.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 
@@ -17,49 +20,165 @@ from browns_report.metrics import matchups as mu
 from browns_report.report import view
 
 
+@pytest.fixture
+def ledger():
+    return voice.Ledger()
+
+
 # ---------------------------------------------------------------------------
 # Voice
 # ---------------------------------------------------------------------------
 
 
 def test_every_band_offers_a_phrasing():
-    for table in (voice.RANK_BANDS, voice.EDGE_BANDS, voice.PLAYER_BANDS):
-        for _, name, phrasings in table:
-            assert phrasings, name
+    for scale in voice.SCALES.values():
+        for _, name, phrasings in scale.bands:
+            assert phrasings, f"{scale.key}/{name}"
+
+
+def test_no_phrasing_is_reused_between_bands_of_one_scale():
+    """Two bands are different claims. A phrasing in both makes the claim
+    unreadable: the reader cannot tell which one was meant."""
+    for scale in voice.SCALES.values():
+        seen: dict[str, str] = {}
+        for _, name, phrasings in scale.bands:
+            for phrasing in phrasings:
+                assert phrasing not in seen, f"{scale.key}: {phrasing!r} in {seen.get(phrasing)} and {name}"
+                seen[phrasing] = name
 
 
 def test_a_subject_is_worded_the_same_way_every_time():
-    first = voice.describe_rank(2, subject="CLE", aspect="epa_per_play")
+    first = voice.Ledger().describe(voice.TEAM_RANK, 2, subject="CLE", aspect="epa")
     assert first
     for _ in range(25):
-        assert voice.describe_rank(2, subject="CLE", aspect="epa_per_play") == first
+        assert voice.Ledger().describe(
+            voice.TEAM_RANK, 2, subject="CLE", aspect="epa") == first
 
 
 def test_the_wording_survives_a_new_process():
-    """Python salts `str.__hash__` per process, so a hash-based picker words
-    the same report differently on every run. The picker uses zlib.crc32.
-    """
+    """Python salts `str.__hash__` per process, so a hash-based picker words the
+    same report differently on every run. The picker uses zlib.crc32."""
     code = ("from browns_report.insight import voice;"
-            "print(voice.describe_rank(2, subject='CLE', aspect='epa_per_play'))")
+            "print(voice.Ledger().describe(voice.TEAM_RANK, 2, subject='CLE', aspect='epa'))")
     seen = {subprocess.run([sys.executable, "-c", code], capture_output=True,
                            text=True, check=True).stdout.strip()
             for _ in range(2)}
     assert len(seen) == 1, seen
 
 
-def test_a_neighbours_wording_is_stepped_over_not_repeated():
-    taken = voice.describe_rank(2, subject="CLE", aspect="epa_per_play")
-    other = voice.describe_rank(2, subject="CLE", aspect="epa_per_play", avoid=[taken])
-    assert other and other != taken
-    # Both still mean the same thing: they come from one band.
-    assert {taken, other} <= set(voice.band_for_rank(2)[1])
+def test_the_page_exhausts_its_vocabulary_before_repeating(ledger):
+    """Nine findings in one band must read nine different ways."""
+    band = dict((name, phrasings) for _, name, phrasings in voice.TEAM_RANK.bands)["elite"]
+    said = [ledger.describe(voice.TEAM_RANK, 2, subject=f"club{i}", aspect="epa")
+            for i in range(len(band))]
+    assert len(set(said)) == len(band)
 
 
-def test_bands_follow_the_rank():
-    assert voice.band_for_rank(1)[0] == "elite"
-    assert voice.band_for_rank(16)[0] == "middling"
-    assert voice.band_for_rank(32)[0] == "worst"
-    assert voice.band_for_rank(None) is None
+def test_variety_never_changes_the_claim(ledger):
+    """Every phrasing the ledger hands back for one value is from one band."""
+    band_name = ledger.band_of(voice.TEAM_RANK, 2)
+    options = dict((name, set(p)) for _, name, p in voice.TEAM_RANK.bands)[band_name]
+    for i in range(12):
+        assert ledger.describe(voice.TEAM_RANK, 2, subject=f"c{i}", aspect="a") in options
+
+
+def test_bands_follow_the_value():
+    assert voice.TEAM_RANK.band(1)[0] == "elite"
+    assert voice.TEAM_RANK.band(16)[0] == "middling"
+    assert voice.TEAM_RANK.band(32)[0] == "worst"
+    assert voice.TEAM_RANK.band(None) is None
+    # An "at_least" scale reads the other way up.
+    assert voice.PLAYER.band(95)[0] == "elite"
+    assert voice.PLAYER.band(5)[0] == "worst"
+
+
+def test_a_team_is_never_described_in_unit_vocabulary():
+    """"CLE is one of the better units in points per game" is not English about
+    a club, so the two ladders are kept apart."""
+    team_words = {p for _, _, ps in voice.TEAM_RANK.bands for p in ps}
+    assert not any("unit" in phrase for phrase in team_words)
+
+
+# ---------------------------------------------------------------------------
+# Every template against every phrasing
+# ---------------------------------------------------------------------------
+
+# One set of fields per bank, covering every field its templates use.
+BANK_FIELDS = {
+    "team": dict(subject="CLE", label="points per game", figure="18.3", rank="32nd"),
+    "unit_matchup": dict(
+        metric="Passing game", offense="CLE", offense_rank="31st", defense="TB",
+        defense_rank="12th", projection="−0.138", league="+0.068", holder="TB",
+        side="defense", worth="7.5 pts/game", preposition="in the passing game",
+        preposition_cap="In the passing game"),
+    "player": dict(player="Jerry Jeudy", possessive="Jerry Jeudy's",
+                   label="EPA per target", figure="−1.522", percentile="3rd"),
+    "health": dict(club="CLE", possessive="CLE's", unit="cornerbacks",
+                   unit_cap="Cornerbacks", preposition="at cornerback", verb="are",
+                   pronoun="their", availability="89.6%", names="Denzel Ward"),
+    "special_teams_margin": dict(club="CLE", possessive="CLE's", phase="special teams",
+                                 phase_cap="Special teams", verb="are", figure="+2.22",
+                                 rank="5th"),
+    "special_teams_rate": dict(club="CLE", possessive="CLE's", phase="punt placement",
+                               phase_cap="Punt placement", verb="is", figure="35.8%",
+                               rank="27th"),
+    "depth_listed": dict(club="CLE", possessive="CLE's", player="Jerry Jeudy",
+                         slot="receivers", slot_cap="Receivers",
+                         preposition="at receiver", share="12.0%"),
+    "depth_unlisted": dict(club="CLE", possessive="CLE's", player="Harold Fannin",
+                           slot="tight ends", slot_cap="Tight ends",
+                           preposition="at tight end", share="61.3%"),
+}
+
+# Which scale's phrasings each bank has to read well with.
+BANK_SCALE = {
+    "team": voice.TEAM_RANK,
+    "unit_matchup": voice.EDGE,
+    "player": voice.PLAYER,
+    "health": voice.AVAILABILITY,
+    "special_teams_margin": voice.SPECIAL_TEAMS,
+    "special_teams_rate": voice.UNIT_RANK,
+}
+
+
+def test_every_bank_has_fields_for_its_templates():
+    assert set(BANK_FIELDS) == set(voice.TEMPLATES)
+
+
+@pytest.mark.parametrize("bank", sorted(voice.TEMPLATES))
+def test_every_template_renders_with_every_phrasing_it_can_be_given(bank):
+    """The picker treats templates and phrasings as interchangeable, so each
+    combination has to stand on its own. This is the test that catches a
+    template wanting a field nobody supplies, and a phrase that reads as
+    nonsense in a particular frame.
+    """
+    from browns_report.insight import grammar as g
+
+    scale = BANK_SCALE.get(bank)
+    phrasings = ([p for _, _, ps in scale.bands for p in ps] if scale else [""])
+    for template in voice.TEMPLATES[bank]:
+        for phrase in phrasings:
+            fields = dict(BANK_FIELDS[bank])
+            if "{phrase}" in template:
+                fields["phrase"] = phrase
+            rendered = g.sentence(template.format(**fields))
+            assert "{" not in rendered and "}" not in rendered
+            assert "  " not in rendered, rendered
+            assert rendered.endswith("."), rendered
+            assert rendered[0].isupper(), rendered
+            # A phrasing dropped into the wrong frame shows up as a doubled
+            # article or a stranded preposition.
+            for slip in (" a a ", " the the ", " is is ", " in in ", " of of ",
+                         " for for ", " at at ", " a an ", " an a "):
+                assert slip not in rendered.lower(), (slip, rendered)
+
+
+def test_no_template_pairs_a_plural_phrase_with_a_singular_frame():
+    """"TB is a genuine edge" reached the page: the phrasings describe a
+    kicking game, so the phase has to be the subject, never the club."""
+    for template in voice.TEMPLATES["special_teams_margin"]:
+        head = template.split("{phrase}")[0]
+        assert "{phase}" in head or "{phase_cap}" in head, template
 
 
 # ---------------------------------------------------------------------------
@@ -67,19 +186,19 @@ def test_bands_follow_the_rank():
 # ---------------------------------------------------------------------------
 
 
-def _row(metric: str, label: str, team: str, value: float, rank: int, teams: int = 32):
-    row = view.Row(label=label, glossary=metric, kind="epa", source="offense",
+def _row(metric: str, label: str, team: str, value: float, rank: int,
+         teams: int = 32, source: str = "offense"):
+    row = view.Row(label=label, glossary=metric, kind="epa", source=source,
                    metric=metric, direction=True)
     row.cells[("blend", team)] = view.Cell(value, rank, teams)
     return row
 
 
 def test_only_figures_near_an_end_of_the_league_become_findings():
-    rows = [_row("a", "Metric A", "CLE", 0.2, 1),      # top of the league
-            _row("b", "Metric B", "CLE", 0.0, 16),     # unremarkable
-            _row("c", "Metric C", "CLE", -0.3, 31)]    # bottom of the league
-    found = findings.team_findings(rows, "CLE")
-    assert {f.aspect for f in found} == {"a", "c"}
+    rows = [_row("a", "Metric A", "CLE", 0.2, 1),
+            _row("b", "Metric B", "CLE", 0.0, 16),
+            _row("c", "Metric C", "CLE", -0.3, 31)]
+    assert {f.aspect for f in findings.team_findings(rows, "CLE")} == {"a", "c"}
 
 
 def test_a_subject_is_held_to_its_budget_and_keeps_the_most_remarkable():
@@ -87,14 +206,10 @@ def test_a_subject_is_held_to_its_budget_and_keeps_the_most_remarkable():
             _row("c", "C", "CLE", 0.1, 32), _row("d", "D", "CLE", 0.1, 30)]
     found = findings.team_findings(rows, "CLE")
     assert len(found) == findings.BUDGET["team"]
-    # Distance from the middle decides. 5th is the nearest to average here, so
-    # it is the one dropped; 3rd and 30th are equidistant and break on name.
     assert [f.aspect for f in found] == ["c", "b", "d"]
 
 
 def test_leading_the_league_and_trailing_it_are_equally_worth_saying():
-    """Distance is measured from the middle, so it is symmetric: a team's best
-    figure and its worst compete for the same budget on equal terms."""
     best = findings.team_findings([_row("a", "A", "CLE", 0.1, 1)], "CLE")[0]
     worst = findings.team_findings([_row("a", "A", "CLE", 0.1, 32)], "CLE")[0]
     assert best.distance == pytest.approx(worst.distance)
@@ -114,19 +229,26 @@ def test_a_figure_with_no_rank_is_never_a_finding():
     assert findings.team_findings([row], "CLE") == []
 
 
+def test_a_section_note_draws_from_both_clubs():
+    rows = [_row("a", "A", "CLE", 0.1, 32), _row("a", "A", "TB", 0.1, 1)]
+    rows[0].cells[("blend", "TB")] = view.Cell(0.1, 1, 32)
+    found = findings.section_findings(rows, ("CLE", "TB"))
+    assert {f.club for f in found} == {"CLE", "TB"}
+
+
 def _matchup(key: str, worth: float, edge: str = "offense"):
-    spec = mu.MatchupSpec(key, key.title(), "team", f"{key}_metric",
-                          f"{key} label", "epa", 0.05)
+    spec = mu.MatchupSpec(key, key.replace("_", " ").title(), "team",
+                          f"{key}_metric", f"{key} label", "epa", 0.05)
     return mu.Matchup(spec=spec, window="blend",
-                      offense=mu.Side("CLE", 0.1, 4, 1), defense=mu.Side("TB", 0.0, 28, 1),
+                      offense=mu.Side("CLE", 0.1, 4, 1),
+                      defense=mu.Side("TB", 0.0, 28, 1),
                       league=0.0, teams=32, expectation=0.1, delta=0.1,
                       edge=edge, worth=worth)
 
 
 def test_only_matchups_with_a_called_edge_are_findings():
-    called = _matchup("pass", 4.0)
-    even = _matchup("run", 0.1, edge="even")
-    found = findings.unit_findings([called, even])
+    found = findings.unit_findings([_matchup("pass", 4.0),
+                                    _matchup("run", 0.1, edge="even")])
     assert [f.aspect for f in found] == ["pass"]
 
 
@@ -136,52 +258,56 @@ def test_the_widest_matchup_leads():
 
 
 # ---------------------------------------------------------------------------
-# Notes
+# Sentences
 # ---------------------------------------------------------------------------
 
 
-def test_a_team_sentence_carries_the_figure_and_the_rank_it_describes():
+def test_a_team_sentence_carries_the_figure_and_the_rank_it_describes(ledger):
     found = findings.team_findings([_row("a", "EPA per play", "CLE", -0.25, 31)], "CLE")
-    sentence = notes.team_sentence(found[0], avoid=[])
+    sentence = notes.team_sentence(found[0], ledger)
     assert "CLE" in sentence and "31st" in sentence and "−0.250" in sentence
     assert sentence.endswith(".")
 
 
-def test_a_unit_sentence_names_both_sides_and_what_the_gap_is_worth():
+def test_a_unit_sentence_names_both_sides_and_what_the_gap_is_worth(ledger):
     found = findings.unit_findings([_matchup("pass", 4.0)])
-    sentence = notes.unit_sentence(found[0], avoid=[])
+    sentence = notes.unit_sentence(found[0], ledger)
     assert "CLE" in sentence and "TB" in sentence
-    assert "4th" in sentence and "28th" in sentence
-    assert "pts/game" in sentence
+    assert "4th" in sentence and "28th" in sentence and "pts/game" in sentence
 
 
-def test_the_same_findings_produce_the_same_sentences():
-    built = [findings.unit_findings([_matchup("pass", 4.0), _matchup("run", 2.0)])
-             for _ in range(3)]
-    rendered = {tuple(notes.unit_notes(f)) for f in built}
-    assert len(rendered) == 1
-
-
-def test_two_notes_in_a_row_do_not_reuse_one_phrasing():
-    found = findings.unit_findings([_matchup("pass", 4.0), _matchup("run", 3.5)])
-    first, second = notes.unit_notes(found)
-    assert first != second
+def test_what_a_gap_is_worth_is_unsigned_once_the_holder_is_named(ledger):
+    """`fmt.worth` signs toward the offense, so a defense's edge printed as
+    "worth -7.5 pts/game" for the side that gained it."""
+    defensive = _matchup("pass", -7.5, edge="defense")
+    assert notes._worth_unsigned(defensive) == "7.5 pts/game"
+    sentence = notes.unit_sentence(findings.unit_findings([defensive])[0], ledger)
+    assert "worth 7.5 pts/game" in sentence and "−7.5" not in sentence
 
 
 def test_an_acronym_label_is_not_lower_cased_mid_sentence():
-    """"EPA per target" must not become "epa per target", nor CPOE cpoe."""
-    assert notes._phrase("EPA per target") == "EPA per target"
-    assert notes._phrase("CPOE") == "CPOE"
-    assert notes._phrase("Point differential per game") == "point differential per game"
-    assert notes._phrase("Yards per carry") == "yards per carry"
+    from browns_report.insight import grammar as g
+    assert g.lower_first("EPA per target") == "EPA per target"
+    assert g.lower_first("Yards per carry") == "yards per carry"
 
 
-def test_what_a_gap_is_worth_is_unsigned_once_the_holder_is_named():
-    """`fmt.worth` signs toward the offense, so a defense's edge prints
-    negative -- "a mismatch for the TB defense, worth -7.5 pts/game" reads as
-    though the edge cost them. The sentence names the holder instead."""
-    defensive_edge = _matchup("pass", -7.5, edge="defense")
-    assert notes._worth_unsigned(defensive_edge) == "7.5 pts/game"
-    sentence = notes.unit_sentence(findings.unit_findings([defensive_edge])[0], avoid=[])
-    assert "worth 7.5 pts/game" in sentence
-    assert "−7.5" not in sentence
+def test_the_same_findings_produce_the_same_sentences():
+    built = []
+    for _ in range(3):
+        found = findings.unit_findings([_matchup("pass", 4.0), _matchup("run", 2.0)])
+        built.append(tuple(notes.unit_notes(found, voice.Ledger())))
+    assert len(set(built)) == 1
+
+
+def test_two_notes_in_a_row_do_not_reuse_one_phrasing(ledger):
+    found = findings.unit_findings([_matchup("pass", 4.0), _matchup("run", 3.5)])
+    first, second = notes.unit_notes(found, ledger)
+    assert first != second
+
+
+def test_no_sentence_leaves_a_template_field_unfilled(ledger):
+    """A stray brace means a field went missing, which `str.format` would have
+    raised on -- this guards the rendered text itself."""
+    found = findings.unit_findings([_matchup("third_down", 5.0)])
+    for sentence in notes.unit_notes(found, ledger):
+        assert "{" not in sentence and "}" not in sentence

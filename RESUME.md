@@ -375,3 +375,68 @@ Measured against live endpoints on 2026-09-14, the day after Week 1.
 * `view.player_tables` publishes `headline_key` and `headline_kind`.
   `findings.player_findings` used to reach for `columns[1]`, which stopped
   being the headline rate once the counting columns moved in front.
+
+## The insight engine (Stage 6, second pass)
+
+* Four modules. `insight.grammar` handles English mechanics, `insight.voice`
+  holds the vocabulary and sentence shapes, `insight.findings` decides what is
+  worth saying, `insight.notes` says it. Every block of the report has a note
+  builder: the game note, Team Profiles section notes, unit matchups, unit
+  health, depth-chart disagreements, special teams and the player appendix.
+* **Variety multiplies across three levels**: the phrasings in a band, the
+  sentence templates, and a page-wide `voice.Ledger`. The ledger starts from
+  the stable hash of the subject and then takes the *least-used* option, so a
+  document works through its whole vocabulary before repeating any of it and
+  still renders identically twice. Nine findings in one band read nine ways.
+* `Scale` replaced the three hand-rolled band tables. `TEAM_RANK` and
+  `UNIT_RANK` are separate because a club described in unit vocabulary reads
+  "CLE is one of the better units in points per game".
+* **The cross-product test is the one that matters.** The picker treats
+  templates and phrasings as interchangeable, so `test_every_template_renders_
+  with_every_phrasing_it_can_be_given` renders every combination and checks for
+  unfilled fields, doubled articles, stranded prepositions and mid-sentence
+  capitals. Most of the grammar bugs below were caught by reading the built
+  page; this test is what stops them coming back.
+
+### Grammar bugs that reached the page, each now pinned by a test
+
+* `label.lower()` turned "EPA per target" into "epa per target" (`lower_first`).
+* "3 percentile" for a percentile (`grammar.ordinal`).
+* "CLE 1 game" for a count (`grammar.count_of`, words to ten).
+* "CLE's quarterback **are** at 89.6%" -- unit labels run singular and plural
+  alike (`grammar.verb`).
+* "Cornerbacks ... **its** usual snaps" -- plural units take "their".
+* "down a piece of its rotation **on** the backfield" -- English uses a
+  different preposition per unit (`notes.UNIT_PREPOSITIONS`: at quarterback,
+  in the backfield, on the offensive line).
+* "What decides it — **I**n the passing game" -- a continued sentence must not
+  open on a capital.
+* "**TB is** a genuine edge" -- the special-teams phrasings describe a kicking
+  game, so the phase has to be the subject, never the club.
+* "35.8% **a game over average**" of a rate -- only the all-phases figure is a
+  per-game margin, so the special-teams templates are split into two banks.
+* "missing real snaps: 89.6% of its usual **snaps**" -- a band must not repeat
+  a word its frame already supplies.
+* "10th percentile **at the position**" after "among the worst **at the
+  position**".
+* "missing Jacob Parrish" when Parrish was only **doubtful** -- each man now
+  carries his own designation into the sentence.
+
+### Analysis fixes in the same pass
+
+* **The depth-vs-usage threshold was wrong across units.** A share is of the
+  *unit's* snaps, so a quarterback takes ~95% and a corner in a four-man room
+  takes ~30% while playing every down; a flat 35% flagged every legitimate
+  CB1. `depth.disagreements` now measures each player against the busiest
+  player in his own unit (`RELATIVE_STARTER`), and the second direction is
+  "out-snaps every listed starter in his unit" rather than "clears a bar".
+* Specialists are excluded: a punter takes a small share of the special-teams
+  unit's snaps by definition.
+* A player the health note calls out or doubtful is not also reported as a
+  chart discrepancy -- his share is light for a reason already given.
+* One line per player on the depth chart: a specialist listed first at two
+  slots produced two differently worded sentences about the same man.
+* Labels that mean two things are qualified for the game note.
+  "EPA per dropback" is both a team's own figure and what it allows, and a
+  sentence lifted out of its table said only "CLE is 31st in EPA per dropback"
+  -- twice, about opposite units (`render_html._disambiguated`).

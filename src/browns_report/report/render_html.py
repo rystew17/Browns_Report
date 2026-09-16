@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import re
 import subprocess
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from browns_report.config import REPO_ROOT
-from browns_report.insight import findings, notes
+from browns_report.insight import findings, notes, voice
 from browns_report.metrics import blend, matchups
 from browns_report.report import format as fmt
 from browns_report.report import view
@@ -76,35 +77,79 @@ def output_path(bundle, output_dir: Path) -> Path:
     return output_dir / f"{game.gameday}_{game.away}-at-{game.home}.html"
 
 
-def _notes(game, data, teams, board, profile, player_tables) -> dict:
-    """The written notes, built from the rows and matchups the tables print.
+# What a row's source frame is called in prose, for telling two rows with the
+# same label apart.
+SOURCE_NAMES = {
+    "offense": "offense", "drives_offense": "offense",
+    "defense": "defense", "drives_defense": "defense",
+    "special_teams": "special teams", "coaching": "discipline",
+    "scoring": "scoring",
+}
+
+
+def _disambiguated(rows: list) -> list:
+    """Qualify a label that means two different things.
+
+    "EPA per dropback" is both a team's own figure and the figure it allows,
+    and a sentence lifted out of its table said only "CLE is 31st in EPA per
+    dropback" -- twice, about opposite units. Under its own heading the
+    context is clear, so only labels that genuinely collide are qualified.
+    """
+    sources: dict[str, set[str]] = {}
+    for row in rows:
+        sources.setdefault(row.label, set()).add(SOURCE_NAMES.get(row.source, row.source))
+    out = []
+    for row in rows:
+        side = SOURCE_NAMES.get(row.source, row.source)
+        if len(sources[row.label]) > 1:
+            out.append(replace(row, label=f"{row.label} ({side})"))
+        else:
+            out.append(row)
+    return out
+
+
+def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
+    """Every written note on the page, from the rows the tables print.
 
     Nothing is generated. `insight.findings` decides what is worth saying --
     only figures near an end of the league, and only a few per subject -- and
     `insight.notes` says it using figures already on the page, so a sentence
     and the table beside it can never disagree.
+
+    One `voice.Ledger` is shared by every block, so the report works through
+    its whole vocabulary before repeating a phrasing anywhere on the page.
     """
-    rows = [row for _, groups in profile for _, group_rows in groups for row in group_rows]
+    ledger = voice.Ledger()
+    rows = _disambiguated([row for _, groups in profile
+                           for _, group_rows in groups for row in group_rows])
     team_found = {club: findings.team_findings(rows, club) for club in teams}
-    unit_found = {offense: findings.unit_findings(board[offense]) for offense in teams}
     every_matchup = findings.unit_findings([m for ms in board.values() for m in ms])
-    # The page already explains the blend directly above this note, so the
-    # caveat paragraph carries what that paragraph does not: the sample it all
-    # rests on.
+    health_found = findings.health_findings(data.unit_health, teams)
     played = {club: len(data.windows["season"].games.get(club, [])) for club in teams}
-    counted = ", ".join(f"{club} {played[club]} game" + ("" if played[club] == 1 else "s")
-                        for club in teams)
-    weighted = (f"Read it against the sample: {counted} into {game.season}, so "
-                f"{game.season - 1} still carries weight in every weighted figure.")
-    return {
-        "game_note": notes.game_note(
-            game=game, records=data.records, team_findings_by_club=team_found,
-            matchup_findings=every_matchup, health=data.unit_health,
-            weighted_note=weighted),
-        "unit_notes": {offense: notes.unit_notes(unit_found[offense]) for offense in teams},
-        "player_notes": {club: notes.player_notes(
-            findings.player_findings(player_tables[club], club)) for club in teams},
-    }
+
+    # The game note is built first so the biggest findings on the page get the
+    # first pick of the vocabulary.
+    written = {"game_note": notes.game_note(
+        game=game, records=data.records, team_findings_by_club=team_found,
+        matchup_findings=every_matchup, health_findings=health_found,
+        sample_note=notes.sample_sentence(game=game, played=played, teams=teams),
+        ledger=ledger)}
+    written["section_notes"] = notes.section_notes(
+        {group: findings.section_findings(group_rows, teams)
+         for _, groups in profile for group, group_rows in groups}, ledger)
+    written["unit_notes"] = {
+        offense: notes.unit_notes(findings.unit_findings(board[offense]), ledger)
+        for offense in teams}
+    written["st_notes"] = notes.special_teams_notes(
+        findings.special_teams_findings(st_rows, teams), ledger)
+    written["health_notes"] = notes.health_notes(health_found, ledger)
+    written["depth_notes"] = notes.depth_notes(
+        findings.depth_findings(data.depth_flags, teams, data.unit_health), ledger)
+    written["player_notes"] = {
+        club: notes.player_notes(
+            findings.player_findings(player_tables[club], club), ledger)
+        for club in teams}
+    return written
 
 
 def render(bundle, data, *, output_dir: Path) -> Path:
@@ -117,7 +162,8 @@ def render(bundle, data, *, output_dir: Path) -> Path:
     watch = matchups.what_to_watch([m for ms in board.values() for m in ms])
     profile = view.profile_sections(data.windows, teams)
     player_tables = {club: view.player_tables(data, club) for club in teams}
-    written = _notes(game, data, teams, board, profile, player_tables)
+    st_rows = view.rows_for(data.windows, teams, view.SPECIAL_TEAMS_ROWS)
+    written = _notes(game, data, teams, board, profile, player_tables, st_rows)
 
     html = build_environment().get_template("report.html").render(
         bundle=bundle, data=data, game=game, teams=teams,
@@ -127,7 +173,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
         advanced_title=view.ADVANCED,
         key_stats=view.rows_for(data.windows, teams, view.KEY_STATS),
         summary=view.rows_for(data.windows, teams, view.SUMMARY_METRICS),
-        st_rows=view.rows_for(data.windows, teams, view.SPECIAL_TEAMS_ROWS),
+        st_rows=st_rows,
         unit_stats={offense: view.unit_rows(data.windows, offense, defense,
                                             sections=(view.UNIT_STATS,))[0][2]
                     for offense, defense in (teams, teams[::-1])},
