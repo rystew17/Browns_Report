@@ -107,6 +107,12 @@ class TeamReportData:
     # and how that model has done held out.
     player_projections: list = field(default_factory=list)
     player_backtest: object | None = None
+    # Stage 8: the game history and player-games the projections read, kept so
+    # the betting page can grade ledgers without walking history again, and
+    # the page itself.
+    game_history: object | None = None
+    player_rows: object | None = None
+    betting: object | None = None
 
 
 def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:

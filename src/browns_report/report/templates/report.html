@@ -88,11 +88,22 @@
   /* A label that is a phrase rather than a name ("Each team's starter against
      its usual quarterback") wraps, or it alone sets the table past the page. */
   td.metric.prose { white-space:normal; }
+  /* A verdict's reason is a sentence; it wraps under its label. */
+  td.prose-cell { white-space:normal; min-width:12rem; }
   @media (min-width:761px) { td.metric.prose { min-width:9rem; } }
   /* Its headers are sentences ("Result on the model's side"); held to one line
      they set the column, and the table, far past a phone's width. */
-  #pproj thead th.n { white-space:normal; }
-  @media (max-width:760px) { #pproj td, #pproj th { padding-left:.35rem; padding-right:.35rem; } }
+  #pproj thead th.n, #pbet thead th.n { white-space:normal; }
+  @media (max-width:760px) { #pproj td, #pproj th, #pbet td, #pbet th { padding-left:.35rem; padding-right:.35rem; } }
+  /* On a phone a verdict's reason takes its own full-width row under the
+     prices; beside them it pushed the table to half again the screen. */
+  tr.why-row { display:none; }
+  @media (max-width:760px) {
+    table.bet .verdict-col { display:none; }
+    table.bet tr.why-row { display:table-row; }
+    table.bet tr.why-row td { white-space:normal; border-top:none; padding-top:0; }
+    table.bet tr.has-why td { border-bottom:none; }
+  }
   td.sep, th.sep { border-left:1px solid var(--border-hi); }
   td.lead { font-weight:650; }
   td.raw { color:var(--muted); font-size:.78rem; }
@@ -210,6 +221,7 @@
   ('phealth', 'Depth & Unit Health'),
   ('pst', 'Special Teams'),
   ('pproj', 'Projections'),
+  ('pbet', 'Not Gambling Advice'),
   ('pplayers', 'Player Appendix'),
 ] %}
 <div class="navwrap">
@@ -966,6 +978,111 @@
   <p class="sub">No projection could be built for this game.</p>
   {% endif %}
   {{ gloss(proj_keys) }}
+</section>
+
+{#- ============================ Not Gambling Advice ============================ -#}
+<section class="page" id="pbet" role="tabpanel" aria-labelledby="tab-pbet" tabindex="0">
+  <h2>Not Gambling Advice</h2>
+  {% set bet = data.betting %}
+  {% if bet %}
+  <p class="sub">Each price is set against this report's own numbers and judged on a record, never on the size of a disagreement: a model that disagrees with a sharp market is usually the one that is wrong. No stake is sized on this page. A market earns a verdict other than "no" only when both its held-out record and its live record beat the price.</p>
+  <div class="note"><p><b>{{ bet.summary }}</b></p></div>
+
+  <h3>Game lines</h3>
+  <p class="sub">Prices from nflverse's schedule file as it stood at this build. Model is this report's projection; book's belief is the price with its margin removed; needs is the break-even the price itself demands, margin included.</p>
+  {% if bet.game_rows %}
+  <div class="scroll">
+    <table class="bet">
+      <thead><tr><th class="l">Selection</th><th class="n">Price</th><th class="n sep lead">Model</th><th class="n">Book's belief</th><th class="n">Needs</th><th class="l sep verdict-col">Verdict</th></tr></thead>
+      <tbody>
+        {% for r in bet.game_rows %}
+        <tr class="has-why"><td class="l metric prose">{{ r.selection }}<small class="sublabel">{{ r.market }}</small></td>
+          <td class="n">{{ fmtv(r.american, 'signed0') }}</td>
+          <td class="n sep lead">{{ fmtv(r.p_model, 'pct') }}</td>
+          <td class="n">{{ fmtv(r.p_fair, 'pct') }}</td>
+          <td class="n">{{ fmtv(r.break_even, 'pct') }}</td>
+          <td class="l sep prose-cell verdict-col"><b>{{ r.verdict.label }}</b><small class="sublabel">{{ r.verdict.reason }}</small></td></tr>
+        <tr class="why-row"><td class="l" colspan="5"><b>{{ r.verdict.label }}.</b> {{ r.verdict.reason }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No game-line prices are posted for this game yet.</p>
+  {% endif %}
+
+  <h3>Player props</h3>
+  {% if bet.prop_rows %}
+  <p class="sub">The {{ bet.snapshot_window }} snapshot, taken {{ stamp(bet.snapshot_at.isoformat()) }} ET. {{ bet.book_note }} Model is the chance of the over (or of scoring) from the player projections.</p>
+  <div class="scroll">
+    <table class="bet">
+      <thead><tr><th class="l">Player</th><th class="n">Over</th><th class="n">Under</th><th class="n sep lead">Model over</th><th class="n">Book's belief</th><th class="l sep verdict-col">Verdict</th></tr></thead>
+      <tbody>
+        {% for r in bet.prop_rows %}
+        <tr class="has-why"><td class="l metric prose">{{ r.player }}<small class="sublabel">{{ r.label }}{% if r.market != 'touchdown' %} {{ '%g'|format(r.line) }}{% endif %} · {{ r.team }}</small></td>
+          <td class="n">{{ fmtv(r.over_american, 'signed0') }}</td>
+          <td class="n">{{ fmtv(r.under_american, 'signed0') }}</td>
+          <td class="n sep lead">{{ fmtv(r.p_model, 'pct') }}</td>
+          <td class="n">{{ fmtv(r.p_fair, 'pct') }}</td>
+          <td class="l sep verdict-col"><b>{{ r.verdict.label }}</b></td></tr>
+        <tr class="why-row"><td class="l" colspan="5"><b>{{ r.verdict.label }}.</b> {{ r.verdict.reason }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No prop prices for this game yet. A live build takes a snapshot in each of four windows before kickoff, if the credit budget below allows it.</p>
+  {% endif %}
+
+  <h3>Why nothing is staked</h3>
+  <div class="pair stack-early">
+    <div class="scroll">
+      <div class="caption">Player props: graded lines</div>
+      <table>
+        <thead><tr><th class="l">Market</th><th class="n">Graded</th><th class="n sep">Model log-loss</th><th class="n">Book's</th></tr></thead>
+        <tbody>
+          {% for rec in bet.prop_records %}
+          <tr><td class="l metric prose">{{ rec.label }}</td><td class="n">{{ rec.graded|integer }} of {{ (rec.graded + rec.needed)|integer }}</td>
+            <td class="n sep">{{ '%.3f'|format(rec.model_log_loss) if rec.model_log_loss is not none else '–' }}</td>
+            <td class="n">{{ '%.3f'|format(rec.market_log_loss) if rec.market_log_loss is not none else '–' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll">
+      <div class="caption">Game lines: live closing-line record</div>
+      <table>
+        <thead><tr><th class="l">Line</th><th class="n">Games</th><th class="n sep">Toward model</th><th class="n">Away</th><th class="n sep">Model side won</th></tr></thead>
+        <tbody>
+          {% for rec in [bet.spread_record, bet.total_record] %}
+          <tr><td class="l metric">{{ rec.kind|capitalize }}</td><td class="n">{{ rec.games|integer }}</td>
+            <td class="n sep">{{ rec.toward|integer }}</td><td class="n">{{ rec.away|integer }}</td>
+            <td class="n sep">{{ fmtv(rec.side_rate, 'pct') }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="sub">A prop market is judged once {{ bet.prop_records[0].needed + bet.prop_records[0].graded if bet.prop_records else 300 }} logged lines are graded; the game-line record is read once 200 games are scored. Game lines are logged for the whole league each week, because their prices are free; props only for this game, because they are not.</p>
+
+  <h3>Odds API credits</h3>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Budget</th><th class="n">Credits</th></tr></thead>
+      <tbody>
+        <tr><td class="l metric prose">Remaining on the shared key, last check</td><td class="n">{{ bet.credits.remaining|integer if bet.credits.remaining is not none else '–' }}</td></tr>
+        <tr><td class="l metric prose">Spent by this report this month</td><td class="n">{{ bet.credits.month_spent|integer }}</td></tr>
+        <tr><td class="l metric prose">This report's monthly cap</td><td class="n">{{ bet.credits.cap|integer }}</td></tr>
+        <tr><td class="l metric prose">Reserve never spent</td><td class="n">{{ bet.credits.reserve|integer }}</td></tr>
+        <tr><td class="l metric prose">Cost of one props snapshot</td><td class="n">{{ bet.credits.cost|integer }}</td></tr>
+        <tr><td class="l metric prose">Snapshots taken for this game</td><td class="n">{{ bet.credits.windows|join(', ') if bet.credits.windows else 'none' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No betting comparison could be built for this game, because there is no projection to set prices against.</p>
+  {% endif %}
+  {{ gloss(bet_keys) }}
 </section>
 
 {#- ============================ Sources ============================ -#}

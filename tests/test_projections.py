@@ -288,3 +288,31 @@ def test_a_backtest_with_too_little_history_says_why():
                                     "dropbacks", "qb_epa"])
     with pytest.raises(ValueError, match="finished games"):
         backtest.run(games, model.features(games, passers), first_test=2012, last_test=2012)
+
+
+def test_the_weeks_slate_matches_each_games_own_projection():
+    """The closing-line ledger logs the whole week from one fit. For that to be
+    the model's number, it has to be exactly what projecting the game alone
+    gives."""
+    rng = np.random.default_rng(5)
+    teams = [f"T{i}" for i in range(8)]
+    rows = []
+    for season in range(2010, 2014):
+        for week in range(150):
+            h, a = rng.choice(teams, 2, replace=False)
+            rows.append((season, h, a, int(rng.integers(0, 40)), int(rng.integers(0, 40))))
+    games = _games(rows)
+    games["week"] = np.arange(len(games)) // 4 % 23 + 1
+    games["kickoff_utc"] = pd.Timestamp("2013-09-01", tz="UTC")
+    last_week = games.index[-4:]
+    games.loc[last_week, "week"] = 99
+    games.loc[last_week, "finished"] = False
+    games.loc[last_week, ["home_score", "away_score", "result", "total"]] = np.nan
+    passers = pd.DataFrame(columns=["game_id", "season", "posteam", "passer_player_id",
+                                    "dropbacks", "qb_epa"])
+    alone = engine.project(games, passers, games.loc[last_week[0], "game_id"])
+    week = engine.slate(games, alone.frame, season=2013, week=99)
+    assert list(week["game_id"]) == list(games.loc[last_week, "game_id"])
+    first = week.iloc[0]
+    assert first.projected_margin == pytest.approx(alone.game.margin)
+    assert first.projected_total == pytest.approx(alone.game.total)

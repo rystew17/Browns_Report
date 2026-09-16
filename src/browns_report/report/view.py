@@ -650,6 +650,8 @@ def page_glossary_keys() -> dict[str, list[str]]:
         "player_keys": ["cards", "player_sources", "percentile", "notes"],
         "proj_keys": ["projection", "margin_elo", "qb_rating", "key_numbers", "backtest",
                       "disagreement", "player_projection", "anytime_td"],
+        "bet_keys": ["break_even", "book_belief", "closing_line_value", "graded_lines",
+                     "odds_credits"],
     }
 
 
@@ -887,6 +889,33 @@ def glossary() -> dict[str, str]:
             "(targets and carries inside the 10), touches, snap share and implied team points. "
             "The calibration table shows every held-out game sorted into tenths by projected "
             "chance, beside how often those players scored."),
+        "break_even": (
+            "The win rate a price demands before a bet stops losing money, margin included: 1 "
+            "divided by the decimal odds. At -110 it is 52.4%. A side is refused outright when "
+            "the model's own number is below it."),
+        "book_belief": (
+            "What a two-sided price says the book actually believes, with its margin removed "
+            "by scaling both sides to sum to 100%. Our numbers are compared against this; the "
+            "break-even is what a bet would have to clear. An anytime touchdown is usually "
+            "priced on one side only and has no book's belief."),
+        "closing_line_value": (
+            "After the model disagreed with a line, did the line move toward the model by "
+            "kickoff? It needs no bet and no outcome, and it separates from noise in a few "
+            "hundred games, where profit takes many seasons. Each live build logs the model and "
+            "the line for every game in the week, from the free schedule file, and each game "
+            "is scored once, from its earliest logged row."),
+        "graded_lines": (
+            "No free source keeps prop-line history, so props are measured from lines this "
+            "report logs itself. After the game each line from the last snapshot before "
+            "kickoff is graded against the box score; a player who did not play is void, and "
+            "a line landed on exactly is a push. A market's record is read once 300 lines are "
+            "graded; until then every prop is not measured, whatever the gap."),
+        "odds_credits": (
+            "Prop prices come from The Odds API on a key shared with the Guardians report and a "
+            "500-credit month. A snapshot costs one credit per market (five) and is taken at "
+            "most once per window (midweek, late week, game day and close) per game, never "
+            "after kickoff, never past this report's monthly cap, and never if it would leave "
+            "fewer than the reserve on the key. A rebuild of an old report spends nothing."),
         "projection": "A projection states the home team's margin, the market's line at the build, what "
                       "drives the gap, and how the model has done on games held out of its own "
                       "fitting. The last of those is not optional: a margin with no record behind "

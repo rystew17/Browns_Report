@@ -57,6 +57,7 @@ def attach(settings, bundle, data, *, corpus: Corpus | None = None) -> list[str]
         return [f"no projection: {exc}"]
     data.projection = projection.game
     data.projection_detail = projection
+    data.game_history = past.games
 
     warnings = []
     try:
@@ -86,6 +87,7 @@ def _attach_players(corpus, cache_dir, past, projection, bundle, data) -> None:
     chosen = candidates(data, (game.away, game.home))
     target = {"game_id": game.game_id, "season": game.season, "week": game.week,
               "home_team": projected.home, "away_team": projected.away}
+    data.player_rows = rows
     frame = players_mod.feature_frame(rows, context, target=target, candidates=chosen)
     status = {c.gsis_id: c.status for c in chosen}
     order = {c.gsis_id: i for i, c in enumerate(chosen)}

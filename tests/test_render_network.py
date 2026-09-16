@@ -45,6 +45,11 @@ def rendered(settings):
     # derived passer cache is still built fresh in the isolated directory.
     data.projection_warnings = attach(
         settings, bundle, data, corpus=Corpus(load_settings().data_dir / "corpus"))
+    # Not live, so the betting step reads ledgers and spends nothing.
+    from browns_report.betting.attach import attach as attach_betting
+
+    data.betting_warnings = attach_betting(
+        settings, bundle, data, corpus=Corpus(load_settings().data_dir / "corpus"))
     path = render(bundle, data, output_dir=settings.output_dir)
     return bundle, data, path.read_text(encoding="utf-8"), path
 
@@ -372,3 +377,19 @@ def test_player_projections_page(rendered):
         assert fmt.pct(score.improvement) in page
     note = " ".join(_note_sentences(page))
     assert "recent average" in note and "mostly noise" in note
+
+
+def test_betting_page_refuses_what_it_has_not_measured(rendered):
+    """Every game line is judged against its held-out record and none is a
+    bet; the page names the disclaimer and the credit budget."""
+    bundle, data, html, _ = rendered
+    assert not bundle.live and data.betting_warnings == []
+    page = re.search(r'<section class="page" id="pbet".*?</section>', html, re.S).group(0)
+    assert "Not Gambling Advice" in page and "Odds API credits" in page
+    view = data.betting
+    assert view.game_rows, "no game-line prices on the page"
+    assert all(row["verdict"].label in ("No", "Not yet", "Not measured") for row in view.game_rows)
+    assert all(row["verdict"].reason in page.replace("&#39;", "'") for row in view.game_rows)
+    assert view.summary.startswith("Nothing to bet")
+    # A rebuild never pulls: the credits panel reports only what live builds did.
+    assert view.credits["cap"] == 120 and view.credits["reserve"] == 100

@@ -88,6 +88,9 @@ class Projection:
     # Every earlier game's held-out projection: the player model reads its
     # implied team points and margin as context, never the market's.
     held_out: pd.DataFrame | None = field(default=None, repr=False)
+    # The feature frame the fit read, so the week's other games can be
+    # projected from the same fit without walking history again.
+    frame: pd.DataFrame | None = field(default=None, repr=False)
 
 
 def _interval(margins: dist_mod.MarginDistribution, mu: float, share: float) -> tuple[float, float]:
@@ -192,6 +195,7 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         total_interval=(projected_total - spread_of_total, projected_total + spread_of_total),
         disagreement_table=disagreement_table(held_out),
         held_out=held_out,
+        frame=frame,
     )
 
 
@@ -213,3 +217,29 @@ def _starter_name(games: pd.DataFrame, passers: pd.DataFrame, index: int, side: 
         return None
     known = passers.loc[passers["passer_player_id"] == starter_id, "name"]
     return str(known.iloc[-1]) if len(known) else None
+
+
+def slate(games: pd.DataFrame, frame: pd.DataFrame, *, season: int, week: int) -> pd.DataFrame:
+    """Every unfinished game of a week, projected from one fit on finished games.
+
+    The closing-line scoreboard needs a few hundred games before it says
+    anything, and the Browns play seventeen; the league plays about 270, and
+    their lines are free. Only margin and total are projected -- movement of
+    the line toward or away from the model needs nothing more.
+    """
+    finished = games["finished"].to_numpy(dtype=bool)
+    target = (~finished) & (games["season"].to_numpy() == season)         & (games["week"].to_numpy() == week)
+    columns = ["game_id", "season", "week", "home_team", "away_team", "kickoff_utc",
+               "projected_margin", "projected_total"]
+    if not target.any():
+        return pd.DataFrame(columns=columns)
+    rows = model_mod.training_rows(games)
+    spread = model_mod.fit_spread(frame, games, rows)
+    total = model_mod.fit_total(frame, games, rows)
+    out = games.loc[target, ["game_id", "season", "week", "home_team", "away_team",
+                             "kickoff_utc"]].copy()
+    out["projected_margin"] = spread.predict(
+        frame.loc[target, list(model_mod.SPREAD_FEATURES)].to_numpy(dtype=float))
+    out["projected_total"] = total.predict(
+        frame.loc[target, list(model_mod.TOTAL_FEATURES)].to_numpy(dtype=float))
+    return out[columns].reset_index(drop=True)

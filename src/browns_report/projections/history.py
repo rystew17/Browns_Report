@@ -33,6 +33,7 @@ GAME_COLUMNS = [
     "game_id", "season", "game_type", "week", "gameday", "kickoff_utc",
     "home_team", "away_team", "home_score", "away_score", "result", "total",
     "location", "spread_line", "total_line", "home_moneyline", "away_moneyline",
+    "home_spread_odds", "away_spread_odds", "over_odds", "under_odds",
     "home_qb_id", "away_qb_id", "home_qb_name", "away_qb_name",
     "home_rest", "away_rest", "div_game", "roof", "temp", "wind",
 ]

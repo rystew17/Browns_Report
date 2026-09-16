@@ -823,3 +823,80 @@ calibration table is one row per tenth. Zero table scroll at 1280, 800 and 375.
 
 Rest, travel and weather beyond indoor and wind are untested as game-model
 features. Anything betting-facing (prop lines, edges, CLV) is Stage 8.
+
+## Stage 8 -- betting page and credit guardrails (in progress)
+
+Review of Stage 7 (2026-09-16): the user accepted the bar ("trails the market,
+says so") and moved cover/over probabilities off the Projections page to this
+one. They asked whether Stage 8 would strain the shared Odds API quota; it
+was built around not doing so.
+
+### The quota, as measured
+
+One free key (500 credits/month) is shared with guards-report. On 2026-09-16
+the free `/sports` call reported 32 used, 468 remaining. This repo has **no
+ODDS_API_KEY in its .env yet** -- the user adds it; builds run without it and
+say so.
+
+* **Game lines cost nothing.** nflverse `schedules` carries spread, total and
+  moneyline with prices (`home_spread_odds`, `away_spread_odds`, `over_odds`,
+  `under_odds`), refreshed every few minutes. These four columns were added to
+  `history.GAME_COLUMNS`.
+* **Props cost up to 5 credits a pull** (one per market, region `us`, one
+  event): `player_pass_yds`, `player_rush_yds`, `player_reception_yds`,
+  `player_receptions`, `player_anytime_td`. The `/events` lookup is free and
+  returns `x-requests-remaining`, so every paid call is preceded by a free one.
+
+### Guardrails (`odds/budget.py`, `odds/capture.py`)
+
+In order: no key -> no request; a snapshot that already exists for this
+(game, window) -> no request at all, not even the free one; kickoff passed ->
+refuse; this report's month spend + cost > MONTHLY_CAP (120) -> refuse;
+remaining unknown -> refuse; remaining - cost < RESERVE_CREDITS (100) -> refuse.
+Windows count back from kickoff: midweek >= 60h, late-week 6-60h, pregame
+0.5-6h, close < 0.5h -- at most 4 pulls, 20 credits, per game. The cost is
+logged to `data/odds/pulls.parquet` before prices are parsed. The key never
+reaches a stored URL (tested). Only live builds capture; `--no-live` and
+rebuilds of old reports never spend and never write a ledger row, and read
+only the snapshot captured at or before their cutoff.
+
+### Ledgers
+
+* `data/odds/game_lines.parquet` (`betting/lines.py`): every live build logs
+  the **whole week's slate** -- `engine.slate` projects every unfinished game
+  of the week from one fit, identical to `engine.project` per game (tested to
+  1e-6 on real week 2). The Browns alone would never reach the 200 games CLV
+  needs; the league reaches it inside a season. One row per (game, window),
+  first write wins, `observed_at` is the schedule file's fetch time. Scored
+  once per game from its earliest row: movement toward the model, and the
+  model's side against the close.
+* `data/odds/prop_ledger.parquet` (`betting/props.py`): priced props from one
+  named book (first of draftkings, fanduel, betmgm, williamhill_us,
+  betrivers). Graded from the last pre-kickoff snapshot against box scores;
+  a player with no snap row is void; an exact whole-number line is a push. A
+  market is measured at 300 graded lines.
+
+First real live build (2026-09-16): 16 week-2 game rows logged (Thursday's
+game in late-week), 0 credits, second build logged 0.
+
+### Verdicts (`betting/verdict.py`)
+
+No stake is ever sized in this stage. A side the model rates below its own
+price's break-even is refused on that ground. Spreads are then judged on the
+held-out disagreement record at this gap (49.1% at 4.5-6 against the price's
+break-even), totals on held-out MAE vs close, moneylines on held-out log-loss
+vs market -- all "No". Props are "Not measured: N of 300" until graded. A
+"Clears its record" verdict needs held-out *and* live records to beat the
+price.
+
+### Page
+
+"Not Gambling Advice" tab after Projections: summary, game lines (price,
+model, book's belief with margin removed, break-even, verdict and reason),
+props, graded-lines and closing-line records, and the credits panel. On a
+phone each verdict's reason takes a full-width row under its prices.
+
+### Still to do in Stage 8
+
+Nothing in this stage has seen real prop prices yet: the key needs adding to
+.env. Everything else waits on the ledgers filling.

@@ -117,6 +117,13 @@ def cmd_build(args: argparse.Namespace) -> int:
     from browns_report.projections.attach import attach
 
     projection_warnings = attach(settings, bundle, data)
+    from browns_report.betting.attach import attach as attach_betting
+    from browns_report.ingest.corpus import Corpus
+
+    projection_warnings += attach_betting(settings, bundle, data,
+                                          corpus=Corpus(settings.data_dir / "corpus"))
+    for note in getattr(getattr(data, "betting", None), "notes", []):
+        print(f"  {note}", file=sys.stderr)
     path = render(bundle, data, output_dir=settings.output_dir)
     g = bundle.game
     print(f"{g.label} · week {g.week} · as of {bundle.as_of.isoformat()} · live={bundle.live}",
