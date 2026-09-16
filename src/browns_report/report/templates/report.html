@@ -790,15 +790,6 @@
           <td class="n sep lead">{{ fmtv(p.margin_interval[0], 'signed0') }} to {{ fmtv(p.margin_interval[1], 'signed0') }}</td><td class="n">–</td></tr>
         <tr><td class="l metric prose">80% of outcomes, total</td>
           <td class="n sep lead">{{ '%.0f'|format(d.total_interval[0]) }} to {{ '%.0f'|format(d.total_interval[1]) }}</td><td class="n">–</td></tr>
-        {% if d.cover_probability is not none %}
-        <tr><td class="l metric prose">{{ p.home }} covers the market line</td>
-          <td class="n sep lead">{{ fmtv(d.cover_probability, 'pct') }}</td>
-          <td class="n raw">{% if p.market_margin is not none and p.market_margin == (p.market_margin|round) %}push {{ fmtv(d.push_probability, 'pct') }}{% else %}–{% endif %}</td></tr>
-        {% endif %}
-        {% if d.over_probability is not none %}
-        <tr><td class="l metric prose">Over the market total</td>
-          <td class="n sep lead">{{ fmtv(d.over_probability, 'pct') }}</td><td class="n">–</td></tr>
-        {% endif %}
       </tbody>
     </table>
   </div>
