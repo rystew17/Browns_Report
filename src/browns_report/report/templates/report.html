@@ -435,7 +435,7 @@
       <span class="{{ tcls(m.offense.team) }}">{{ m.offense.team }}</span>, {{ m.offense.rank|ordinal }} in {{ m.spec.label }}, meets
       <span class="{{ tcls(m.defense.team) }}">{{ m.defense.team }}</span>, {{ m.defense.rank|ordinal }} at stopping it.
       Expected {{ fmtv(m.expectation, m.spec.kind) }} against a league average of {{ fmtv(m.league, m.spec.kind) }} —
-      worth <b>{{ worth(m) }}</b> to {{ m.edge_team }}.</li>
+      worth <b>{{ worth_to(m) }}</b> to {{ m.edge_team }}.</li>
     {% endfor %}
   </ol>
   {% else %}
@@ -479,6 +479,8 @@
 <section class="page" id="pprof" role="tabpanel" aria-labelledby="tab-pprof" tabindex="0">
   <h2>Team profiles</h2>
   <p class="sub">Weighted figures carry the rank; raw {{ this_year }} and {{ last_year }} figures sit beside them. Every rank is among all teams, and 1st is best for the side it describes (for a defense, 1st allows the least). League averages are summed across every team's plays, never averaged across teams.</p>
+
+  {{ note_list(contrast_notes) }}
 
   {% for section, groups in profile %}
   {% if not loop.first %}<h2 class="section">{{ section }}</h2>{% else %}<h3>{{ section }}</h3>{% endif %}

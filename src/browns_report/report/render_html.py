@@ -49,7 +49,7 @@ def build_environment() -> Environment:
         fmtv=fmt.value, tier=fmt.rank_tier, level=fmt.level_tier,
         worth_tier=fmt.worth_tier, grid_class=fmt.grid_class, lane_class=fmt.lane_class,
         sparkline=fmt.sparkline, kickoff_et=fmt.kickoff_et, missing=fmt.missing,
-        grid_cell=view.grid_cell, worth=fmt.worth,
+        grid_cell=view.grid_cell, worth=fmt.worth, worth_to=fmt.worth_unsigned,
         club_name=lambda abbr: BY_ABBR[abbr].name if abbr in BY_ABBR else abbr,
     )
     return env
@@ -123,6 +123,9 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
     rows = _disambiguated([row for _, groups in profile
                            for _, group_rows in groups for row in group_rows])
     team_found = {club: findings.team_findings(rows, club) for club in teams}
+    # The whole ranked list, not the few a note prints, so a contrast can reach
+    # past the budget for the other half of the team's shape.
+    ranked = {club: findings.team_findings(rows, club, budget=50) for club in teams}
     every_matchup = findings.unit_findings([m for ms in board.values() for m in ms])
     health_found = findings.health_findings(data.unit_health, teams)
     played = {club: len(data.windows["season"].games.get(club, [])) for club in teams}
@@ -134,8 +137,11 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows) -> dict:
         matchup_findings=every_matchup, health_findings=health_found,
         sample_note=notes.sample_sentence(game=game, played=played, teams=teams),
         ledger=ledger)}
+    pairs = [pair for club in teams for pair in findings.contrasts(ranked[club])]
+    written["contrast_notes"] = [notes.contrast_note(pair, ledger) for pair in pairs]
+    spent = {(f.club, f.aspect) for pair in pairs for f in pair}
     written["section_notes"] = notes.section_notes(
-        {group: findings.section_findings(group_rows, teams)
+        {group: findings.section_findings(group_rows, teams, exclude=spent)
          for _, groups in profile for group, group_rows in groups}, ledger)
     written["unit_notes"] = {
         offense: notes.unit_notes(findings.unit_findings(board[offense]), ledger)

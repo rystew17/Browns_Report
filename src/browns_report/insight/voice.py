@@ -71,17 +71,22 @@ class Scale:
 # Scales
 # --------------------------------------------------------------------------
 
-# Keyed by rank among the 32 clubs. Completes "{club} is ...".
+# Keyed by rank among the 32 clubs.
+#
+# Two scales, because the phrasings split into two grammatical kinds and
+# mixing them produced "CLE is a real weakness in first downs per game". These
+# complete "{club} is ..." and so are adjectival throughout: nothing here is a
+# noun phrase naming the metric.
 TEAM_RANK = Scale("team_rank", "at_most", (
     (3, "elite", (
         "elite", "among the very best", "one of the league's best",
-        "a genuine strength", "as good as any", "near the top of the league",
-        "in the league's top tier", "a real strength", "about as good as it gets",
+        "as good as any", "near the top of the league",
+        "in the league's top tier", "about as good as it gets",
     )),
     (8, "strong", (
         "clearly above average", "strong", "comfortably better than most",
         "solidly above the league", "better than most",
-        "on the strong side of the league", "a plus", "well clear of average",
+        "on the strong side of the league", "well clear of average",
     )),
     (13, "above", (
         "a shade above average", "modestly above average",
@@ -91,22 +96,42 @@ TEAM_RANK = Scale("team_rank", "at_most", (
     )),
     (20, "middling", (
         "middle of the pack", "average", "unremarkable", "close to the league norm",
-        "neither a strength nor a weakness", "squarely average",
-        "in the middle of the league", "ordinary",
+        "squarely average", "in the middle of the league", "ordinary",
     )),
     (25, "below", (
         "below average", "a little worse than most", "on the wrong side of average",
-        "short of the league norm", "a modest weakness", "slightly below the league",
+        "short of the league norm", "slightly below the league",
         "a touch worse than most",
     )),
     (29, "poor", (
-        "poor", "clearly below average", "a real weakness", "well short of the league",
-        "badly below the norm", "some way below average", "a problem",
+        "poor", "clearly below average", "well short of the league",
+        "badly below the norm", "some way below average",
     )),
     (33, "worst", (
-        "among the worst in the league", "close to the bottom", "a glaring weakness",
-        "one of the league's worst", "at the bottom of the league", "as bad as it gets",
-        "near the foot of the league", "a severe weakness",
+        "among the worst in the league", "close to the bottom",
+        "one of the league's worst", "at the bottom of the league",
+        "as bad as it gets", "near the foot of the league",
+    )),
+))
+
+# The same ladder as noun phrases naming the metric, for frames where the
+# metric is the subject: "first downs per game is a real weakness for CLE".
+TEAM_VERDICT = Scale("team_verdict", "at_most", (
+    (3, "elite", (
+        "a genuine strength", "a real strength", "a clear plus",
+        "one of this team's best things",
+    )),
+    (8, "strong", ("a plus", "a strength", "a clear advantage", "a solid plus")),
+    (13, "above", ("a mild plus", "a small advantage", "a slight edge")),
+    (20, "middling", (
+        "neither a strength nor a weakness", "a non-factor",
+        "neither here nor there for this team",
+    )),
+    (25, "below", ("a modest weakness", "a small drag", "a minor problem")),
+    (29, "poor", ("a real weakness", "a problem", "a genuine drag")),
+    (33, "worst", (
+        "a glaring weakness", "a severe weakness", "this team's worst trait",
+        "an outright liability",
     )),
 ))
 
@@ -230,7 +255,7 @@ SPECIAL_TEAMS = Scale("special_teams", "at_least", (
         "a small but real plus",
     )),
     (-0.5, "neutral", (
-        "neutral", "neither here nor there", "close to league average",
+        "neutral", "neither here nor there", "neither a plus nor a minus",
         "unremarkable",
     )),
     (-1.5, "leak", (
@@ -282,7 +307,7 @@ MARKET_GAP = Scale("market_gap", "at_least", (
     )),
 ))
 
-SCALES = {s.key: s for s in (TEAM_RANK, UNIT_RANK, EDGE, PLAYER,
+SCALES = {s.key: s for s in (TEAM_RANK, TEAM_VERDICT, UNIT_RANK, EDGE, PLAYER,
                              AVAILABILITY, SPECIAL_TEAMS, CONFIDENCE,
                              MARKET_GAP)}
 
@@ -295,13 +320,20 @@ SCALES = {s.key: s for s in (TEAM_RANK, UNIT_RANK, EDGE, PLAYER,
 # the picker treats them as interchangeable. A test renders the whole cross
 # product and checks it.
 
+# The club is the subject in all of these, so they take TEAM_RANK.
 TEAM_TEMPLATES = (
     "{subject} is {phrase} in {label} ({figure}, {rank})",
-    "{label}: {subject} is {phrase} at {figure}, {rank} in the league",
+    "{label}: {subject} is {phrase} at {figure}, {rank}",
     "{subject} ranks {rank} in {label} at {figure} — {phrase}",
     "at {figure}, {subject} is {rank} in {label} — {phrase}",
     "{subject} sits {rank} in {label} ({figure}) — {phrase}",
+)
+
+# The metric is the subject in all of these, so they take TEAM_VERDICT.
+TEAM_VERDICT_TEMPLATES = (
     "{label} for {subject}: {phrase} — {figure}, {rank}",
+    "{label} is {phrase} for {subject}: {figure}, {rank}",
+    "{label} is {phrase} for {subject} — {figure}, {rank}",
 )
 
 UNIT_MATCHUP_TEMPLATES = (
@@ -352,17 +384,17 @@ HEALTH_TEMPLATES = (
 # kicking game -- "a weapon", "a leak" -- so a frame that made the club the
 # subject produced "TB is a genuine edge".
 SPECIAL_TEAMS_MARGIN_TEMPLATES = (
-    "{club} {phase} {verb} {phrase}: {figure} a game against league average, {rank}",
+    "{club} {phase} {verb} {phrase}: {figure} a game against average, {rank}",
     "{phase_cap} for {club} {verb} {phrase}: {figure} a game over average, "
-    "{rank} in the league",
-    "{possessive} {phase} {verb} {rank} in the league — {phrase}, {figure} a "
+    "{rank}",
+    "{possessive} {phase} {verb} {rank} — {phrase}, {figure} a "
     "game against average",
 )
 
 SPECIAL_TEAMS_RATE_TEMPLATES = (
-    "{phase_cap} for {club}: {phrase} at {figure}, {rank} in the league",
+    "{phase_cap} for {club}: {phrase} at {figure}, {rank}",
     "{club} {phase} {verb} {phrase} — {figure}, {rank}",
-    "{possessive} {phase} {verb} {rank} in the league at {figure} — {phrase}",
+    "{possessive} {phase} {verb} {rank} at {figure} — {phrase}",
 )
 
 # The chart and the snaps disagree in two directions, and they are different
@@ -409,6 +441,7 @@ DRIVER_TEMPLATES = (
 
 TEMPLATES = {
     "team": TEAM_TEMPLATES,
+    "team_verdict": TEAM_VERDICT_TEMPLATES,
     "unit_matchup": UNIT_MATCHUP_TEMPLATES,
     "player": PLAYER_TEMPLATES,
     "health": HEALTH_TEMPLATES,

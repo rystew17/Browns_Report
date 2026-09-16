@@ -98,10 +98,18 @@ def _render(bank: str, ledger: voice.Ledger, *, subject: str, aspect: str,
 # ---------------------------------------------------------------------------
 
 
+# Which vocabulary each frame can take. A frame whose subject is the club
+# needs adjectives; one whose subject is the metric needs noun phrases. Pairing
+# them the other way produced "CLE is a real weakness in first downs per game".
+TEAM_FRAMES = {"team": "team_rank", "team_verdict": "team_verdict"}
+
+
 def team_sentence(finding: Finding, ledger: voice.Ledger) -> str:
-    phrase = ledger.describe(finding.scale or "team_rank", finding.reading,
+    bank = ledger.pick(tuple(TEAM_FRAMES), subject=finding.subject,
+                       aspect=f"frame|{finding.aspect}")
+    phrase = ledger.describe(TEAM_FRAMES[bank], finding.reading,
                              subject=finding.subject, aspect=finding.aspect)
-    return _render("team", ledger, subject=finding.subject, aspect=finding.aspect,
+    return _render(bank, ledger, subject=finding.subject, aspect=finding.aspect,
                    fields={
                        "subject": finding.subject,
                        "phrase": phrase or "notable",
@@ -130,7 +138,7 @@ def unit_sentence(finding: Finding, ledger: voice.Ledger) -> str:
                        "phrase": phrase or "an edge",
                        "holder": matchup.edge_team,
                        "side": side,
-                       "worth": _worth_unsigned(matchup),
+                       "worth": fmt.worth_unsigned(matchup),
                        "preposition": preposition,
                        "preposition_cap": preposition[:1].upper() + preposition[1:],
                    })
@@ -220,20 +228,22 @@ def depth_sentence(finding: Finding, ledger: voice.Ledger) -> str:
                    })
 
 
-def _worth_unsigned(matchup) -> str:
-    """What a gap is worth, stated for whoever holds it.
-
-    `fmt.worth` signs the figure to favor the offense, so a defense's edge
-    prints negative -- "a mismatch for the TB defense, worth -7.5 pts/game",
-    which reads as though the edge cost them. The sentence names the holder,
-    so the figure beside it carries no sign.
-    """
-    return fmt.worth(matchup).replace(fmt.MINUS, "").replace("+", "")
-
-
 # ---------------------------------------------------------------------------
 # Notes, one builder per block
 # ---------------------------------------------------------------------------
+
+
+def contrast_note(pair, ledger: voice.Ledger) -> str:
+    """A club's strength set against its weakness, in one breath.
+
+    Joined rather than listed: "CLE is 5th in fourth-down aggression" and
+    "CLE is 32nd in the red zone" are two facts, while the two against each
+    other are the reason for the first.
+    """
+    strength, weakness = pair
+    joiner = ledger.connective("but", subject=strength.subject)
+    return g.join_sentences([team_sentence(strength, ledger),
+                             f"{joiner}, {g.lower_first(team_sentence(weakness, ledger))}"])
 
 
 def game_note(*, game, records, team_findings_by_club, matchup_findings,

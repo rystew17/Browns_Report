@@ -188,28 +188,50 @@ def _row_findings(rows, team: str, *, window: str, edge: int, kind: str,
 
 
 def team_findings(rows, team: str, *, window: str = "blend",
-                  edge: int = RANK_EDGE) -> list[Finding]:
+                  edge: int = RANK_EDGE, budget: int | None = None) -> list[Finding]:
     """A team's figures that sit near either end of the league.
 
     `rows` are `view.Row` objects -- the same rows the tables print, so a
-    sentence and its table can never disagree.
+    sentence and its table can never disagree. `budget` is for callers that
+    want the whole ranked list rather than the few a note will print.
     """
     return rank_and_trim(
         _row_findings(rows, team, window=window, edge=edge,
-                      kind="team", scale="team_rank"), "team")
+                      kind="team", scale="team_rank"), "team", budget=budget)
+
+
+def contrasts(found: list[Finding], *, limit: int = 1) -> list[tuple[Finding, Finding]]:
+    """A club's best figure set against its worst.
+
+    The shape of a team is usually a contradiction -- it moves the ball and
+    cannot finish drives, or it is aggressive on fourth down because it has to
+    be. Either half alone is a fact; the two together are a read, which is why
+    this is worth its own sentence rather than two.
+
+    Both halves have to be findings in their own right, so a contrast can
+    never manufacture drama out of a middling figure.
+    """
+    flattering = [f for f in found if f.flattering]
+    unflattering = [f for f in found if not f.flattering]
+    return [(good, bad) for good, bad in zip(flattering, unflattering)][:limit]
 
 
 def section_findings(rows, teams: Iterable[str], *, window: str = "blend",
-                     edge: int = RANK_EDGE, budget: int | None = None) -> list[Finding]:
+                     edge: int = RANK_EDGE, budget: int | None = None,
+                     exclude: set[tuple[str, str]] | None = None) -> list[Finding]:
     """The same, for one section of the Team Profiles page.
 
     Both clubs compete for one budget here, so a section note reads as a
-    comparison rather than as two lists side by side.
+    comparison rather than as two lists side by side. `exclude` holds the
+    (club, metric) pairs a contrast at the top of the page has already made,
+    so the reader does not meet the same figure twice in adjacent lines.
     """
+    spent = exclude or set()
     found: list[Finding] = []
     for team in teams:
-        found.extend(_row_findings(rows, team, window=window, edge=edge,
-                                   kind="section", scale="team_rank"))
+        found.extend(f for f in _row_findings(rows, team, window=window, edge=edge,
+                                              kind="section", scale="team_rank")
+                     if (f.club, f.aspect) not in spent)
     return rank_and_trim(found, "section", budget=budget)
 
 

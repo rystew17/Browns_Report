@@ -98,6 +98,16 @@ def worth(matchup: Any) -> str:
     return _signed(matchup.delta, 3)
 
 
+def worth_unsigned(matchup: Any) -> str:
+    """What a gap is worth, for whoever holds it.
+
+    `worth` signs the figure to favor the offense, so a defense's edge prints
+    negative -- "worth -7.5 pts/game to TB" for the side that *gains* it. Any
+    sentence or cell that names the holder wants this instead.
+    """
+    return worth(matchup).replace(MINUS, "").replace("+", "")
+
+
 def clock(value: Any) -> str:
     """Seconds as minutes and seconds: 1812 -> 30:12."""
     if missing(value):

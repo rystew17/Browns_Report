@@ -106,6 +106,8 @@ def test_a_team_is_never_described_in_unit_vocabulary():
 # One set of fields per bank, covering every field its templates use.
 BANK_FIELDS = {
     "team": dict(subject="CLE", label="points per game", figure="18.3", rank="32nd"),
+    "team_verdict": dict(subject="CLE", label="points per game", figure="18.3",
+                         rank="32nd"),
     "unit_matchup": dict(
         metric="Passing game", offense="CLE", offense_rank="31st", defense="TB",
         defense_rank="12th", projection="−0.138", league="+0.068", holder="TB",
@@ -138,6 +140,7 @@ BANK_FIELDS = {
 # Which scale's phrasings each bank has to read well with.
 BANK_SCALE = {
     "team": voice.TEAM_RANK,
+    "team_verdict": voice.TEAM_VERDICT,
     "unit_matchup": voice.EDGE,
     "player": voice.PLAYER,
     "health": voice.AVAILABILITY,
@@ -176,6 +179,11 @@ def test_every_template_renders_with_every_phrasing_it_can_be_given(bank):
             assert rendered.endswith("."), rendered
             # A sentence opening on a numeral reads as a table cell.
             assert rendered[0].isupper(), rendered
+            # A frame that names the league collides with the many phrasings
+            # that already do: "well short of the league at 16.9, 29th in the
+            # league".
+            for word in ("league", "position", "average"):
+                assert rendered.lower().count(word) <= 1, (word, rendered)
             # A phrasing dropped into the wrong frame shows up as a doubled
             # article or a stranded preposition.
             for slip in (" a a ", " the the ", " is is ", " in in ", " of of ",
@@ -289,8 +297,10 @@ def test_a_unit_sentence_names_both_sides_and_what_the_gap_is_worth(ledger):
 def test_what_a_gap_is_worth_is_unsigned_once_the_holder_is_named(ledger):
     """`fmt.worth` signs toward the offense, so a defense's edge printed as
     "worth -7.5 pts/game" for the side that gained it."""
+    from browns_report.report import format as fmt
+
     defensive = _matchup("pass", -7.5, edge="defense")
-    assert notes._worth_unsigned(defensive) == "7.5 pts/game"
+    assert fmt.worth_unsigned(defensive) == "7.5 pts/game"
     sentence = notes.unit_sentence(findings.unit_findings([defensive])[0], ledger)
     assert "worth 7.5 pts/game" in sentence and "−7.5" not in sentence
 
@@ -392,3 +402,47 @@ def test_a_projection_with_no_record_says_so(ledger):
 
 def test_no_projection_produces_no_note(ledger):
     assert notes.projection_note(None, ledger) == []
+
+
+def test_a_contrast_pairs_a_strength_with_a_weakness():
+    """Either half alone is a fact; the two together are a read on the team."""
+    rows = [_row("good", "Fourth-down go rate", "CLE", 0.24, 5),
+            _row("bad", "Red-zone touchdown rate", "CLE", 0.49, 32)]
+    found = findings.team_findings(rows, "CLE", budget=50)
+    pairs = findings.contrasts(found)
+    assert len(pairs) == 1
+    strength, weakness = pairs[0]
+    assert strength.flattering and not weakness.flattering
+
+
+def test_a_contrast_is_never_manufactured_from_middling_figures():
+    """Both halves must clear the significance bar on their own."""
+    rows = [_row("a", "A", "CLE", 0.1, 1), _row("b", "B", "CLE", 0.1, 3)]
+    assert findings.contrasts(findings.team_findings(rows, "CLE", budget=50)) == []
+
+
+def test_a_contrast_note_sets_the_two_against_each_other(ledger):
+    rows = [_row("good", "Fourth-down go rate", "CLE", 0.24, 5),
+            _row("bad", "Red-zone touchdown rate", "CLE", 0.49, 32)]
+    pairs = findings.contrasts(findings.team_findings(rows, "CLE", budget=50))
+    sentence = notes.contrast_note(pairs[0], ledger)
+    assert "fourth-down go rate" in sentence and "red-zone touchdown rate" in sentence
+    assert "5th" in sentence and "32nd" in sentence
+    # The two halves are joined, not merely listed.
+    assert any(word in sentence for word in
+               ("Against that", "on the other hand", "Set against it",
+                "In the other direction")), sentence
+
+
+def test_a_club_is_never_called_a_weakness():
+    """"CLE is a real weakness in first downs per game" reached the page. The
+    club-subject frames take adjectives; the noun phrases that name a metric
+    live in their own scale, with their own frames.
+    """
+    for _, _, phrasings in voice.TEAM_RANK.bands:
+        for phrase in phrasings:
+            assert not phrase.startswith(("a genuine", "a real", "a glaring",
+                                          "a severe", "a modest", "a plus",
+                                          "a problem", "an outright")), phrase
+    for template in voice.TEAM_TEMPLATES:
+        assert template.index("{subject}") < template.index("{phrase}"), template
