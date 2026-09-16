@@ -129,6 +129,16 @@ def test_a_live_build_snapshots_logs_and_judges(build):
     assert all("secret-key-123" not in str(row) for row in data.projection_provenance)
 
 
+def test_a_live_build_shows_the_snapshot_it_took_after_its_cutoff(build):
+    """The first cloud build: cutoff at the start, snapshot a minute later."""
+    settings, run = build
+    cutoff = (KICKOFF - pd.Timedelta(hours=70)).to_pydatetime()
+    later = cutoff + pd.Timedelta(minutes=1).to_pytimedelta()
+    data, _ = run(live=True, as_of=cutoff, now=later, api=FakeAPI())
+    assert data.betting.prop_rows and data.betting.snapshot_window == "midweek"
+    assert len(props.load(settings.data_dir)) == 2
+
+
 def test_a_rebuild_spends_nothing_writes_nothing_and_sees_only_its_past(build):
     settings, run = build
     live_api = FakeAPI()

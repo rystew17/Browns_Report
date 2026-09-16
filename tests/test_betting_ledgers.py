@@ -128,6 +128,21 @@ def test_props_are_priced_from_one_named_book_and_unknown_players_dropped():
     assert td["break_even_over"] == pytest.approx(1 / 2.2)
 
 
+def test_two_books_on_different_lines_give_one_row_per_player_and_market():
+    snapshot = _snapshot()
+    base = dict(game_id="g1", window="pregame", captured_at=snapshot["captured_at"].iloc[0],
+                book_updated=None, player="Bucky Irving", market="rushing_yards")
+    alternates = pd.DataFrame([
+        {**base, "book": "draftkings", "side": "over", "line": 70.5, "american": 130.0},
+        {**base, "book": "draftkings", "side": "under", "line": 70.5, "american": -160.0},
+    ])
+    table = props.price_table(pd.concat([snapshot, alternates]), [_projection()])
+    rush = table[table["market"] == "rushing_yards"]
+    # draftkings is preferred over fanduel; of its two lines, 62.5 is priced evenly.
+    assert len(rush) == 1 and rush.iloc[0]["book"] == "draftkings"
+    assert rush.iloc[0]["line"] == 62.5
+
+
 def test_prop_grading_voids_a_player_who_did_not_play_and_counts_a_game_once(tmp_path):
     early = props.price_table(_snapshot(KICKOFF - pd.Timedelta(hours=40)), [_projection()])
     late = props.price_table(_snapshot(), [_projection()])

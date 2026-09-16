@@ -15,7 +15,8 @@ The distinctions this module keeps:
   "yes" side only, so it has a break-even and no fair probability.
 * **One book.** Prices from several books are not averaged -- an average of
   prices nobody posted is not a price. The first book in `PREFERRED_BOOKS`
-  that priced a line is used, and named.
+  that priced a player's market is used, and named -- one line per player and
+  market, so a game is never counted twice.
 * **One snapshot per game graded.** A game's last snapshot before kickoff is
   the one graded, so a line seen in four windows counts once.
 """
@@ -53,8 +54,37 @@ def _book_order(book: str) -> int:
     return PREFERRED_BOOKS.index(book) if book in PREFERRED_BOOKS else len(PREFERRED_BOOKS)
 
 
+def _main_line(group: pd.DataFrame, market: str):
+    """The book and line to use for one player's market.
+
+    One line per player and market, never one per posted line: two books at
+    205.5 and 210.5 are the same question, and logging both would count one
+    game twice in the graded record. The most-preferred book that priced the
+    market is used; if it posts alternates, its main line -- the one whose two
+    sides are priced most evenly -- is kept.
+    """
+    for book in sorted(group["book"].unique(), key=lambda b: (_book_order(b), b)):
+        quotes = group[group["book"] == book]
+        best, best_gap = None, None
+        for line, at_line in quotes.groupby("line", dropna=False):
+            side = {row.side: row.american for row in at_line.itertuples()}
+            if market == "touchdown":
+                if "yes" in side:
+                    return book, line, side
+                continue
+            if "over" not in side:
+                continue
+            over_d, under_d = _decimal(side.get("over")), _decimal(side.get("under"))
+            gap = abs(1 / over_d - 1 / under_d) if over_d and under_d else 1.0
+            if best_gap is None or gap < best_gap:
+                best, best_gap = (book, line, side), gap
+        if best is not None:
+            return best
+    return None
+
+
 def price_table(snapshot: pd.DataFrame, projections) -> pd.DataFrame:
-    """One row per projected player, market and line, from one book.
+    """One row per projected player and market, from one named book.
 
     `p_model` is the chance of the over (or of scoring, for a touchdown).
     Players the projections do not cover are dropped here, not guessed at.
@@ -63,16 +93,16 @@ def price_table(snapshot: pd.DataFrame, projections) -> pd.DataFrame:
         return pd.DataFrame(columns=LEDGER_COLUMNS)
     by_name = {match_key(p.player): p for p in projections}
     rows = []
-    frame = snapshot.assign(key=snapshot["player"].map(match_key),
-                            order=snapshot["book"].map(_book_order))
-    for (key, market, line), group in frame.groupby(["key", "market", "line"], dropna=False):
+    frame = snapshot.assign(key=snapshot["player"].map(match_key))
+    for (key, market), group in frame.groupby(["key", "market"]):
         player = by_name.get(key)
         if player is None:
             continue
-        chosen = group.sort_values(["order", "book"], kind="mergesort")
-        book = chosen.iloc[0]["book"]
-        quotes = chosen[chosen["book"] == book]
-        side = {row.side: row.american for row in quotes.itertuples()}
+        picked = _main_line(group, market)
+        if picked is None:
+            continue
+        book, line, side = picked
+        chosen = group[group["book"] == book]
         if market == "touchdown":
             if player.touchdown is None or "yes" not in side:
                 continue

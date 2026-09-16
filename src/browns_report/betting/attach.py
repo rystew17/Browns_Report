@@ -137,7 +137,13 @@ def attach(settings, bundle, data, *, corpus, now: datetime | None = None,
         notes.append(f"Props: {taken.note}.")
         remaining = taken.remaining
 
-    snapshot = store.latest_snapshot(settings.data_dir, game.game_id, as_of=bundle.as_of)
+    # A live build fixes its cutoff when it starts and takes its snapshot a
+    # minute later, so reading "at or before the cutoff" skipped its own
+    # snapshot: the first cloud build paid 5 credits for 229 prices and showed
+    # none. Live, the read runs to now (still before kickoff, or nothing was
+    # taken); a rebuild of an old report still stops at its cutoff.
+    read_until = now if bundle.live else bundle.as_of
+    snapshot = store.latest_snapshot(settings.data_dir, game.game_id, as_of=read_until)
     table = props.price_table(snapshot, getattr(data, "player_projections", []))
 
     if bundle.live:
