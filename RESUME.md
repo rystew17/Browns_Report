@@ -611,3 +611,25 @@ reached a built page. Exits non-zero when it finds any, so it can gate a build.
 
 The word-repetition rule is per sentence, not per paragraph: the game note is
 several sentences and each may legitimately say "against a league +0.068".
+
+## Stage 6 closed -- three data bugs the prose exposed
+
+Reading the Offense-v-Defense notes across three games surfaced problems in
+the numbers underneath, not just the wording:
+
+* **League baseline in week 1.** `blend.league_prior_share` took the median
+  games played over clubs that *had* played. On the Saturday of week 1 that
+  was the two Thursday/Friday openers, so the league baseline was 70% a
+  two-game sample (red-zone TD rate 45% against 57% last season) while every
+  team sat at 100% last season -- and a 22nd offense against a 24th defense
+  projected as "the clearest edge on the board". The median now runs over
+  every club.
+* **Departed players kept their weight.** Before a club's first game its
+  snap shares are last season's, so Myles Garrett (on the Rams' 2026 roster)
+  was still 20% of Cleveland's defensive line and flagged as "not listed
+  first anywhere". `depth.current_players` drops anyone no longer on the club
+  (status CUT or RET; injured reserve stays, because it counts as missing)
+  before the blend renormalizes.
+* **"Sack rate allowed" for a defense.** A defense allows yards and EPA but
+  forces sacks, stuffs and three-and-outs; `findings.DEFENSE_FORCES` names
+  those "defensive sack rate" instead.

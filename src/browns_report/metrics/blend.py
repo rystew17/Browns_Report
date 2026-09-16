@@ -110,12 +110,25 @@ def _teams(*frames: pd.DataFrame | None) -> list[str]:
     return sorted(teams)
 
 
+def league_prior_share(games: dict[str, int]) -> float:
+    """Last season's weight in the league baseline.
+
+    The median runs over every club, not just the ones that have played. On
+    the Saturday of week 1 the two Thursday/Friday openers had one game each
+    and thirty clubs had none; a median over the two gave the league baseline
+    70% of a two-game sample (red-zone TD rate 45%, against 57% last season)
+    while every team it was compared with sat at 100% last season.
+    """
+    if not games:
+        return 1.0
+    return prior_share(int(np.median(list(games.values()))))
+
+
 def blend_window(season: WindowProfile, prior: WindowProfile) -> WindowProfile:
     teams = _teams(season.offense, prior.offense)
     games = {team: len(season.games.get(team, [])) for team in teams}
     shares = pd.Series({team: prior_share(n) for team, n in games.items()}, dtype=float)
-    played = [n for n in games.values() if n > 0]
-    league_share = prior_share(int(np.median(played))) if played else 1.0
+    league_share = league_prior_share(games)
 
     empty = pd.DataFrame()
     out = WindowProfile(spec=WindowSpec("blend", season.spec.season), games=season.games,

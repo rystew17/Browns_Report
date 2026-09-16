@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from browns_report.ingest.boundaries import snapshot_at
+from browns_report.metrics.injuries import match_key
 from browns_report.metrics.units_map import unit_for_position, unit_for_slot
 
 MOVEMENT_WINDOW = timedelta(days=7)
@@ -138,6 +139,39 @@ def unit_shares(snaps: pd.DataFrame, *, team: str, game_ids) -> pd.DataFrame:
         return pd.DataFrame(columns=["player", "pfr_player_id", "position", "unit",
                                      "snaps", "st_snaps", "share"])
     return pd.concat(frames, ignore_index=True)
+
+
+# Roster statuses that mean a player has left the club. Injured reserve does
+# not: a man on IR is still the club's, and counts against a unit as missing.
+DEPARTED = frozenset({"CUT", "RET"})
+
+
+def current_players(shares: pd.DataFrame, rosters: pd.DataFrame | None, *,
+                    team: str) -> pd.DataFrame:
+    """Snap shares for players still on the club.
+
+    Last season's snap counts carry everyone who played last season. Before a
+    club's first game those are the only shares there are, so a departed star
+    kept his old weight: Myles Garrett, on the Rams' 2026 roster, was still 20%
+    of Cleveland's defensive line, flagged as "not listed first anywhere" on a
+    chart he is not on. Matched by PFR id where both sides carry one, by name
+    otherwise. With no roster for the club, nothing is dropped.
+    """
+    if shares is None or shares.empty or rosters is None or rosters.empty:
+        return shares
+    club = rosters[rosters["team"] == team]
+    if "status" in club.columns:
+        club = club[~club["status"].isin(DEPARTED)]
+    if club.empty:
+        return shares
+    ids = set(club["pfr_id"].dropna().astype(str)) if "pfr_id" in club.columns else set()
+    names = {match_key(name) for name in club["full_name"].dropna()}
+    keep = [
+        (str(row.pfr_player_id) in ids if pd.notna(row.pfr_player_id) and ids else False)
+        or match_key(row.player) in names
+        for row in shares.itertuples()
+    ]
+    return shares[keep].reset_index(drop=True)
 
 
 def blended_shares(current: pd.DataFrame | None, prior: pd.DataFrame | None,

@@ -108,3 +108,15 @@ def test_blend_window_uses_each_teams_games_and_ranks_the_result():
     # Defense ranks are ordered for a defense: least allowed is best.
     assert w.ranks["defense"]["epa_per_play"].loc["CLE"] == 1
     assert math.isclose(w.offense.loc["CLE", "prior_share"], 0.30)
+
+
+def test_the_league_baseline_weights_like_the_teams_it_averages():
+    """On the Saturday of week 1 two clubs had played once and thirty not at all.
+    A median over the two who had played weighted the league 70% toward a
+    two-game sample while every team sat at 100% last season, putting the
+    red-zone baseline at 45% against teams averaging 55%."""
+    week_one = {f"T{i}": 0 for i in range(30)} | {"A": 1, "B": 1}
+    assert blend.league_prior_share(week_one) == 1.0
+    week_two = {f"T{i}": 1 for i in range(32)}
+    assert blend.league_prior_share(week_two) == pytest.approx(blend.PRIOR_SHARE_AFTER_FIRST_GAME)
+    assert blend.league_prior_share({}) == 1.0

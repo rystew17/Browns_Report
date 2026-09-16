@@ -243,6 +243,20 @@ def section_findings(rows, teams: Iterable[str], *, window: str = "blend",
     return rank_and_trim(found, "section", budget=budget)
 
 
+# Metrics a defense generates rather than gives up. Its half of a unit row is
+# named "defensive sack rate", not "sack rate allowed".
+DEFENSE_FORCES = frozenset({
+    "sack_rate", "hit_or_sack_rate", "stuff_rate", "three_and_out_rate",
+    "havoc_rate", "interception_rate", "takeaways_per_game", "sacks_per_game",
+})
+
+
+def g_lower(label: str) -> str:
+    """Lower-case a label mid-phrase, keeping an opening acronym."""
+    head = label.split(" ", 1)[0]
+    return label if len(head) > 1 and head.isupper() else label[:1].lower() + label[1:]
+
+
 def unit_stat_findings(unit_rows, offense: str, defense: str, *,
                        window: str = "blend", edge: int = RANK_EDGE,
                        budget: int | None = None) -> list[Finding]:
@@ -256,15 +270,22 @@ def unit_stat_findings(unit_rows, offense: str, defense: str, *,
     """
     found: list[Finding] = []
     for row in unit_rows:
-        for team, cells, suffix in ((offense, row.offense, ""),
-                                    (defense, row.defense, " allowed")):
+        # A defense *allows* yards and EPA but *forces* sacks, stuffs and
+        # three-and-outs; "CLE is 2nd in sack rate allowed" said the opposite
+        # of what the figure means.
+        forced = row.metric in DEFENSE_FORCES
+        for team, cells, label in ((offense, row.offense, row.label),
+                                   (defense, row.defense,
+                                    f"defensive {g_lower(row.label)}" if forced
+                                    else f"{row.label} allowed")):
             cell = cells.get(window)
             if cell is None or cell.rank is None or cell.value is None:
                 continue
             if cell.teams and (cell.rank <= edge or cell.rank > cell.teams - edge):
                 found.append(Finding(
-                    subject=team, kind="section", aspect=f"{row.metric}{suffix}",
-                    label=f"{row.label}{suffix}", value=cell.value,
+                    subject=team, kind="section",
+                    aspect=row.metric if team == offense else f"{row.metric}:defense",
+                    label=label, value=cell.value,
                     kind_of_value=row.kind, scale="team_rank",
                     rank=cell.rank, teams=cell.teams, club=team))
     return rank_and_trim(found, "section", budget=budget)

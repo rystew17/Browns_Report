@@ -268,3 +268,36 @@ def test_availability_weights_by_snaps_and_measured_play_rates():
     assert health["OL"].players == []
     # A unit with no snaps at all has no figure, rather than a zero.
     assert health["ST"].availability is None
+
+
+def test_a_player_who_has_left_the_club_carries_no_weight():
+    """Before a club's first game its shares are last season's, so a departed
+    star kept his old weight: Myles Garrett, on the Rams' 2026 roster, was
+    still 20% of Cleveland's defensive line."""
+    import pandas as pd
+
+    from browns_report.metrics import depth
+
+    shares = pd.DataFrame({
+        "player": ["Myles Garrett", "Mason Graham", "Maliek Collins"],
+        "pfr_player_id": ["GarrMy00", "GrahMa00", None],
+        "position": ["DE", "DT", "DT"], "unit": ["DL", "DL", "DL"],
+        "snaps": [800, 600, 500], "st_snaps": [0, 0, 0], "share": [0.4, 0.3, 0.3]})
+    rosters = pd.DataFrame({
+        "team": ["LA", "CLE", "CLE", "CLE"],
+        "full_name": ["Myles Garrett", "Mason Graham", "Maliek Collins", "Cut Guy"],
+        "pfr_id": ["GarrMy00", "GrahMa00", None, None],
+        "status": ["ACT", "ACT", "RES", "CUT"]})
+    kept = depth.current_players(shares, rosters, team="CLE")
+    # Garrett left; Collins is on injured reserve, which is still the club's.
+    assert list(kept["player"]) == ["Mason Graham", "Maliek Collins"]
+
+
+def test_with_no_roster_nothing_is_dropped():
+    import pandas as pd
+
+    from browns_report.metrics import depth
+
+    shares = pd.DataFrame({"player": ["A"], "pfr_player_id": [None], "position": ["DE"],
+                           "unit": ["DL"], "snaps": [1], "st_snaps": [0], "share": [1.0]})
+    assert len(depth.current_players(shares, pd.DataFrame(), team="CLE")) == 1

@@ -170,9 +170,16 @@ def build(bundle) -> TeamReportData:
         prior_games = windows["prior"].games.get(club, [])
         data.health_window[club] = "season" if season_games else "prior"
         weight = blend.prior_share(len(season_games))
+        # Only players still on the club count, filtered before blending so the
+        # per-unit renormalization hands a departed player's snaps to the men
+        # who will actually take them.
         shares = depth_mod.blended_shares(
-            depth_mod.unit_shares(bundle.snaps, team=club, game_ids=season_games),
-            depth_mod.unit_shares(bundle.snaps, team=club, game_ids=prior_games),
+            depth_mod.current_players(
+                depth_mod.unit_shares(bundle.snaps, team=club, game_ids=season_games),
+                bundle.rosters, team=club),
+            depth_mod.current_players(
+                depth_mod.unit_shares(bundle.snaps, team=club, game_ids=prior_games),
+                bundle.rosters, team=club),
             weight)
         listed_rows = depth_mod.listed(bundle.depth_history, team=club, as_of=bundle.as_of)
         data.snap_shares[club] = shares
