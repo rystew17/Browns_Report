@@ -203,7 +203,9 @@ def special_teams_sentence(finding: Finding, ledger: voice.Ledger, *,
         # A raw phase total names the span it rests on, because it is neither
         # weighted across seasons nor shrunk by its own sample.
         bank = "special_teams_phase"
-    when = {"season": "this season"}.get(window, f"over {season - 1}" if season else "")
+    closed = window == "prior"
+    when = "this season" if window == "season" else (
+        f"over {season - 1}" if closed and season else "")
     return _render(bank, ledger, subject=finding.subject,
                    aspect=finding.aspect, fields={
                        "club": finding.club,
@@ -212,9 +214,12 @@ def special_teams_sentence(finding: Finding, ledger: voice.Ledger, *,
                        "phase_cap": phase[:1].upper() + phase[1:],
                        "when": when,
                        "when_cap": when[:1].upper() + when[1:],
-                       # Agrees with the phase, never with the club: "TB are
-                       # 3rd in special teams" was on the page.
-                       "verb": g.verb(phase, "is", "are"),
+                       # Agrees with the phase, never with the club ("TB are
+                       # 3rd in special teams" was on the page), and takes the
+                       # past tense for a season already finished ("Over 2025,
+                       # JAX's kick coverage is 6th" was too).
+                       "verb": (g.verb(phase, "was", "were") if closed
+                                else g.verb(phase, "is", "are")),
                        "phrase": phrase or "unremarkable",
                        "figure": _figure(finding),
                        "rank": g.ordinal(finding.rank),
@@ -354,8 +359,16 @@ def sample_sentence(*, game, played: dict[str, int], teams: Iterable[str]) -> st
     The page explains the blend itself; this says what it is a blend *of*,
     which is the part a reader needs in September.
     """
+    clubs = list(teams)
+    if not any(played.get(club, 0) for club in clubs):
+        # Before either club has kicked off, every weighted figure is last
+        # season's, and saying "CLE zero games and JAX zero games" buries that.
+        return g.sentence(
+            f"Read it against the sample: neither club has played in "
+            f"{game.season} yet, so every weighted figure here is "
+            f"{game.season - 1}")
     counted = g.oxford([f"{club} {g.count_of(played.get(club, 0), 'game')}"
-                        for club in teams])
+                        for club in clubs])
     return g.sentence(
         f"Read it against the sample: {counted} into {game.season}, so "
         f"{game.season - 1} still carries weight in every weighted figure")

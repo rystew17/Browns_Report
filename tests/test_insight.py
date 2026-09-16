@@ -539,3 +539,26 @@ def test_a_raw_phase_total_always_names_the_span_it_rests_on():
         # And it is a season total, so no frame may call it a per-game figure.
         assert "a game" not in template, template
     assert findings.MIN_PHASE_GAMES >= 4
+
+
+def test_a_finished_kicking_season_reads_in_the_past_tense(ledger):
+    """"Over 2025, JAX's kick coverage is 6th" reached the page."""
+    finding = findings.Finding(
+        subject="JAX", kind="special_teams", aspect="kick_coverage_epa_oa",
+        label="Kick coverage", value=6.99, kind_of_value="epa2",
+        scale="unit_rank", rank=6, teams=32, club="JAX",
+        detail={"window": "prior"})
+    sentence = notes.special_teams_sentence(finding, ledger, season=2026)
+    assert "over 2025" in sentence.lower()
+    assert " is " not in sentence and " are " not in sentence, sentence
+
+
+class _Game:
+    season = 2026
+
+
+def test_before_kickoff_the_sample_note_says_so():
+    """"CLE zero games and JAX zero games into 2026" buries the point."""
+    text = notes.sample_sentence(game=_Game(), played={"CLE": 0, "JAX": 0},
+                                 teams=("CLE", "JAX"))
+    assert "neither club has played" in text and "zero games" not in text

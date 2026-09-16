@@ -532,3 +532,20 @@ they rest on. A test rejects any phase frame containing "a game".
 
 The finding that survives is a real one: CLE's punting was 32nd in the
 league over 2025, at −22.55 EPA across the span.
+
+## Building other games is the real test
+
+Week 2 is one shape of data. Building week 1 as of before kickoff (nobody has
+played) and week 3 (Cleveland at home) each exposed bugs the week 2 build
+could not:
+
+* "Over 2025, JAX's kick coverage **is** 6th" -- the same past-tense bug the
+  trends had, in the phase notes. A closed season now takes "was".
+* "CLE zero games and JAX zero games into 2026" -- before either club has
+  kicked off, the note now says "neither club has played in 2026 yet, so every
+  weighted figure here is 2025", which is the actual point.
+
+Both builds are worth repeating after any change to the voice:
+
+    browns-report build --game-id 2026_01_CLE_JAX --as-of 2026-09-12T12:00-04:00 --no-live
+    browns-report build --game-id 2026_03_CAR_CLE --no-live
