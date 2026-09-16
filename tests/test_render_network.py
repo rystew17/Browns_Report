@@ -10,9 +10,11 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from browns_report.config import Settings
+from browns_report.config import Settings, load_settings
+from browns_report.ingest.corpus import Corpus
 from browns_report.ingest.preview import build_bundle
 from browns_report.metrics import matchups, team_report
+from browns_report.projections.attach import attach
 from browns_report.report import format as fmt
 from browns_report.report import view
 from browns_report.report.render_html import render
@@ -38,6 +40,11 @@ def rendered(settings):
     # would have no injuries to show.
     bundle = build_bundle(settings, on=date(2026, 9, 14), live=False)
     data = team_report.build(bundle)
+    # The projection reads the long corpus (eighteen seasons of play-by-play)
+    # from the real data directory rather than downloading it again here; the
+    # derived passer cache is still built fresh in the isolated directory.
+    data.projection_warnings = attach(
+        settings, bundle, data, corpus=Corpus(load_settings().data_dir / "corpus"))
     path = render(bundle, data, output_dir=settings.output_dir)
     return bundle, data, path.read_text(encoding="utf-8"), path
 
@@ -47,7 +54,8 @@ def test_file_and_tabs(rendered):
     assert path.name == "2026-09-20_CLE-at-TB.html"
     assert "Cleveland Browns at Tampa Bay Buccaneers" in html
     for label in ("Matchup", "Team Profiles", "CLE Offense vs TB Defense",
-                  "TB Offense vs CLE Defense", "Special Teams", "Sources &amp; audit"):
+                  "TB Offense vs CLE Defense", "Special Teams", "Projections",
+                  "Sources &amp; audit"):
         assert label in html, label
 
 
@@ -237,9 +245,11 @@ def test_player_appendix(rendered):
 
 
 def test_every_source_is_listed(rendered):
-    bundle, _, html, _ = rendered
-    count = len(bundle.provenance())
-    assert count > 10
+    bundle, data, html, _ = rendered
+    # The bundle's own fetches plus the corpus files the projection read, each
+    # file once however many of the two used it.
+    count = len(view.provenance_rows(bundle, data.projection_provenance))
+    assert count > len(bundle.provenance()) > 10
     assert f"Show all {count} sources" in html
     assert html.count("<tr><td class=\"l\">") >= count
 
@@ -305,3 +315,33 @@ def test_rendering_twice_writes_the_same_words(rendered, settings):
     bundle, data, first, _ = rendered
     again = render(bundle, data, output_dir=settings.output_dir).read_text(encoding="utf-8")
     assert _note_sentences(again) == _note_sentences(first)
+
+
+def test_projections_page(rendered):
+    """Stage 7's gate on the page: the projection printed is the one computed,
+    the market is compared and never called the close, and the held-out record
+    sits beside the number."""
+    _, data, html, _ = rendered
+    assert data.projection_warnings == []
+    p, d = data.projection, data.projection_detail
+    page = re.search(r'<section class="page" id="pproj".*?</section>', html, re.S).group(0)
+
+    assert f"{p.favorite} by {p.spread:.1f}" in page
+    assert fmt.pct(p.win_probability) in page
+    assert f"{d.backtest.games:,}" in page
+    assert "Market line" in page and "Market close" not in page
+    # Only held-out figures: every season scored was projected by a model
+    # fitted on the seasons before it.
+    assert all(s.season >= 2012 for s in d.backtest.seasons)
+    for row in d.disagreement_table:
+        assert f"{row.games:,}" in page
+
+    note = " ".join(_note_sentences(page))
+    assert "worse than" in note or "level with" in note or "better than" in note
+    assert "52.4%" in note
+    assert not re.search(r"the close|closed", note)
+    # Every driver sentence divides the margin, so it follows the headline.
+    assert note.index(p.favorite) < note.index("points of")
+
+    # The data behind it is listed with the rest of the sources.
+    assert any("pbp" in str(row) for row in data.projection_provenance)

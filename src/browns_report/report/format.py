@@ -128,6 +128,7 @@ KINDS = {
     "seconds": seconds,
     "yards": yards,
     "signed": signed_number,
+    "signed0": lambda v: signed_number(v, 0),
     "clock": clock,
 }
 

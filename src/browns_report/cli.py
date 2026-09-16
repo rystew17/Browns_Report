@@ -114,11 +114,14 @@ def cmd_build(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     data = team_report.build(bundle)
+    from browns_report.projections.attach import attach
+
+    projection_warnings = attach(settings, bundle, data)
     path = render(bundle, data, output_dir=settings.output_dir)
     g = bundle.game
     print(f"{g.label} · week {g.week} · as of {bundle.as_of.isoformat()} · live={bundle.live}",
           file=sys.stderr)
-    for warning in bundle.warnings:
+    for warning in [*bundle.warnings, *projection_warnings]:
         print(f"  warning: {warning}", file=sys.stderr)
     print(path)
     return 0

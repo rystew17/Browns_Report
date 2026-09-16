@@ -30,6 +30,18 @@ INTERVAL = 0.80
 DISAGREEMENT_EDGES = (0.0, 1.0, 2.0, 3.0, 4.5, 6.0)
 
 
+def disagreement_table(held_out: pd.DataFrame) -> tuple[contract.Disagreement, ...]:
+    """The record for every band, smallest disagreement first."""
+    edges = list(DISAGREEMENT_EDGES) + [None]
+    records = []
+    for low, high in zip(edges[:-1], edges[1:]):
+        midpoint = low + 0.01
+        record = disagreement_record(held_out, midpoint)
+        if record is not None:
+            records.append(record)
+    return tuple(records)
+
+
 def disagreement_record(held_out: pd.DataFrame, gap: float) -> contract.Disagreement | None:
     """How held-out disagreements the size of `gap` resolved."""
     scored = held_out[np.isfinite(held_out["projected_margin"]) & held_out["spread_line"].notna()]
@@ -62,8 +74,17 @@ class Projection:
     total_coefficients: dict[str, float]
     home_starter: str | None
     away_starter: str | None
+    home_starter_name: str | None
+    away_starter_name: str | None
     home_qb_rating: float
     away_qb_rating: float
+    # Against the market's own numbers, so a reader can set one beside the other.
+    market_win_probability: float | None = None
+    cover_probability: float | None = None      # home covers the market line
+    push_probability: float | None = None
+    over_probability: float | None = None       # over the market total
+    total_interval: tuple[float, float] | None = None
+    disagreement_table: tuple[contract.Disagreement, ...] = ()
 
 
 def _interval(margins: dist_mod.MarginDistribution, mu: float, share: float) -> tuple[float, float]:
@@ -137,12 +158,54 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
             baseline_log_loss=summary.coin_log_loss,
         ),
     )
+    line = _finite(row.get("spread_line"))
+    total_line = _finite(row.get("total_line"))
+    cover = push = over = None
+    if line is not None:
+        covers, pushes = margins.cover(margin, line)
+        cover, push = float(covers[0]), float(pushes[0])
+    totals = dist_mod.TotalDistribution(sd=summary.total_residual_sd)
+    if total_line is not None:
+        over = float(totals.over(projected_total, total_line)[0])
+    home_ml, away_ml = _finite(row.get("home_moneyline")), _finite(row.get("away_moneyline"))
+    market_win = (float(backtest_mod._no_vig(np.array([home_ml]), np.array([away_ml]))[0])
+                  if home_ml is not None and away_ml is not None else None)
+    spread_of_total = summary.total_residual_sd * TOTAL_INTERVAL_Z
+
     return Projection(
         game=game, backtest=summary,
         spread_coefficients=spread.raw_coefficients(),
         total_coefficients=total.raw_coefficients(),
         home_starter=frame.loc[index, "home_starter"],
         away_starter=frame.loc[index, "away_starter"],
+        home_starter_name=_starter_name(games, passers, index, "home",
+                                        frame.loc[index, "home_starter"]),
+        away_starter_name=_starter_name(games, passers, index, "away",
+                                        frame.loc[index, "away_starter"]),
         home_qb_rating=float(frame.loc[index, "home_qb_rating"]),
         away_qb_rating=float(frame.loc[index, "away_qb_rating"]),
+        market_win_probability=market_win,
+        cover_probability=cover, push_probability=push, over_probability=over,
+        total_interval=(projected_total - spread_of_total, projected_total + spread_of_total),
+        disagreement_table=disagreement_table(held_out),
     )
+
+
+# z for the central 80% of a normal, for the stated range of totals.
+TOTAL_INTERVAL_Z = 1.2816
+
+
+def _starter_name(games: pd.DataFrame, passers: pd.DataFrame, index: int, side: str,
+                  starter_id) -> str | None:
+    """A starter's name as the schedule gives it, or as play-by-play last knew him.
+
+    Starters are listed only for the coming week, so beyond it the walk infers
+    last week's man by id and the schedule has no name to offer.
+    """
+    listed = games.iloc[index].get(f"{side}_qb_name")
+    if isinstance(listed, str) and listed:
+        return listed
+    if not isinstance(starter_id, str) or passers.empty:
+        return None
+    known = passers.loc[passers["passer_player_id"] == starter_id, "name"]
+    return str(known.iloc[-1]) if len(known) else None

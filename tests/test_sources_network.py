@@ -246,7 +246,14 @@ def test_site_web_host_serves_our_client(archiver):
 def test_browns_club_site_parses(archiver):
     from browns_report.sources import injury_reports as ir
 
-    reports = ir.parse_club_site(ir.fetch_club_site(archiver, TEAM_ABBR).text())
+    html = ir.fetch_club_site(archiver, TEAM_ABBR).text()
+    reports = ir.parse_club_site(html)
+    if not reports and "injury-report" in html and "d3-legend__injury" in html:
+        # Between weekly reports -- after the last game and before Wednesday's
+        # first practice report (seen 2026-09-16, 9am ET) -- the club page is
+        # served with its injury-report shell and no tables. A redesign drops
+        # the shell too, so that still fails below.
+        pytest.skip("clevelandbrowns.com is between weekly injury reports")
     assert reports, "no injury tables on clevelandbrowns.com"
     assert TEAM_ABBR in {r.club for r in reports}
     for report in reports:

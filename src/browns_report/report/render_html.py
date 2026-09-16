@@ -101,10 +101,19 @@ def _disambiguated(rows: list) -> list:
     out = []
     for row in rows:
         side = SOURCE_NAMES.get(row.source, row.source)
-        if len(sources[row.label]) > 1:
-            out.append(replace(row, label=f"{row.label} ({side})"))
-        else:
+        if len(sources[row.label]) <= 1:
             out.append(row)
+        elif side == "defense":
+            # Worded as the unit pages word it: a defense allows EPA but forces
+            # sacks, so "hit-or-sack rate (defense)" reads "defensive ...".
+            label = (f"defensive {findings.g_lower(row.label)}"
+                     if row.metric in findings.DEFENSE_FORCES
+                     else f"{row.label} allowed")
+            out.append(replace(row, label=label[:1].upper() + label[1:]))
+        elif side == "offense" and sources[row.label] == {"offense", "defense"}:
+            out.append(row)
+        else:
+            out.append(replace(row, label=f"{row.label} ({side})"))
     return out
 
 
@@ -150,8 +159,12 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows,
     pairs = [pair for club in teams for pair in findings.contrasts(ranked[club])]
     written["contrast_notes"] = [notes.contrast_note(pair, ledger) for pair in pairs]
     spent = {(f.club, f.aspect) for pair in pairs for f in pair}
+    # The section notes read the same qualified labels, or a section holding
+    # both halves of a metric says "EPA per dropback" of opposite units.
+    labelled = iter(rows)
     written["section_notes"] = notes.section_notes(
-        {group: findings.section_findings(group_rows, teams, exclude=spent)
+        {group: findings.section_findings([next(labelled) for _ in group_rows], teams,
+                                          exclude=spent)
          for _, groups in profile for group, group_rows in groups}, ledger)
     written["unit_notes"] = {
         offense: notes.unit_notes(findings.unit_findings(board[offense]), ledger)
@@ -229,7 +242,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
         games_played={team: view.games_played(data.windows, team) for team in teams},
         **view.page_glossary_keys(),
         glossary=view.glossary(),
-        provenance=view.provenance_rows(bundle),
+        provenance=view.provenance_rows(bundle, getattr(data, "projection_provenance", [])),
         fade_games=blend.PRIOR_FADE_GAMES,
         generated=fmt.stamp(datetime.now(timezone.utc)),
         git_sha=_git_sha(),

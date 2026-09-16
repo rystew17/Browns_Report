@@ -123,6 +123,10 @@ def _cached_passers(corpus, seasons: list[int], cache_dir: Path) -> pd.DataFrame
         target = cache_dir / f"passers_{season}.parquet"
         stamp = cache_dir / f"passers_{season}.json"
         if target.exists() and stamp.exists() and json.loads(stamp.read_text()).get("sha256") == sha:
+            # A cache hit skips reading the play-by-play, so its manifest is
+            # recorded by hand: the projection still rests on that file, and the
+            # report's audit appendix has to say so.
+            corpus.used[f"pbp/{season}"] = corpus.manifest("pbp", season)
             frames.append(pd.read_parquet(target))
             continue
         pbp = corpus.read("pbp", season, columns=PASSER_COLUMNS, refresh=False)

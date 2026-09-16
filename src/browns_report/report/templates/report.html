@@ -85,6 +85,14 @@
   tbody tr:last-child td { border-bottom:none; }
   td.l, th.l { text-align:left; }
   td.metric { font-weight:600; white-space:nowrap; }
+  /* A label that is a phrase rather than a name ("Each team's starter against
+     its usual quarterback") wraps, or it alone sets the table past the page. */
+  td.metric.prose { white-space:normal; }
+  @media (min-width:761px) { td.metric.prose { min-width:9rem; } }
+  /* Its headers are sentences ("Result on the model's side"); held to one line
+     they set the column, and the table, far past a phone's width. */
+  #pproj thead th.n { white-space:normal; }
+  @media (max-width:760px) { #pproj td, #pproj th { padding-left:.35rem; padding-right:.35rem; } }
   td.sep, th.sep { border-left:1px solid var(--border-hi); }
   td.lead { font-weight:650; }
   td.raw { color:var(--muted); font-size:.78rem; }
@@ -198,6 +206,7 @@
   ('punit2', opp ~ ' Offense vs ' ~ team ~ ' Defense'),
   ('phealth', 'Depth & Unit Health'),
   ('pst', 'Special Teams'),
+  ('pproj', 'Projections'),
   ('pplayers', 'Player Appendix'),
 ] %}
 <div class="navwrap">
@@ -412,11 +421,9 @@
     {% for paragraph in game_note %}<p>{{ paragraph }}</p>{% endfor %}
   </div>
   {% endif %}
-  {% if projection_note %}
-  <h3>Projection</h3>
-  <div class="note">
-    {% for paragraph in projection_note %}<p>{{ paragraph }}</p>{% endfor %}
-  </div>
+  {% if data.projection %}
+  {% set p = data.projection %}
+  <p class="sub"><b>Projection:</b> {{ p.favorite }} by {{ '%.1f'|format(p.spread) }}, {{ fmtv(p.confidence, 'pct0') }} to win{% if p.market_margin is not none %} · the market line is {{ p.home if p.market_margin >= 0 else p.away }} by {{ '%.1f'|format(p.market_margin|abs) }}{% endif %}. The model, the market and how the two have compared are on the Projections page.</p>
   {% endif %}
   <div class="strip">{{ record_card(team) }}{{ record_card(opp) }}</div>
 
@@ -748,6 +755,152 @@
   {% endfor %}
   {% endfor %}
   {{ gloss(player_keys) }}
+</section>
+
+{#- ============================ Projections ============================ -#}
+<section class="page" id="pproj" role="tabpanel" aria-labelledby="tab-pproj" tabindex="0">
+  <h2>Projections</h2>
+  {% if data.projection %}
+  {% set p = data.projection %}{% set d = data.projection_detail %}{% set b = d.backtest %}
+  <p class="sub">An independent projection from results and quarterbacks, walked forward through every game since 1999. The market is never an input; it is the bar. Held out on seasons the model never saw, it has not beaten the closing line, and this page says so wherever it matters.</p>
+  {% if projection_note %}
+  <div class="note">
+    {% for paragraph in projection_note %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <h3>Model and market</h3>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">For this game</th><th class="n sep lead">Model</th><th class="n">Market line</th></tr></thead>
+      <tbody>
+        <tr><td class="l metric prose">Favorite</td>
+          <td class="n sep lead">{{ p.favorite }} by {{ '%.1f'|format(p.spread) }}</td>
+          <td class="n">{% if p.market_margin is not none %}{{ p.home if p.market_margin >= 0 else p.away }} by {{ '%.1f'|format(p.market_margin|abs) }}{% else %}–{% endif %}</td></tr>
+        <tr><td class="l metric prose">{{ p.home }} win probability</td>
+          <td class="n sep lead">{{ fmtv(p.win_probability, 'pct') }}</td>
+          <td class="n">{{ fmtv(d.market_win_probability, 'pct') }}</td></tr>
+        <tr><td class="l metric prose">Total points</td>
+          <td class="n sep lead">{{ '%.1f'|format(p.total) }}</td>
+          <td class="n">{{ '%.1f'|format(p.market_total) if p.market_total is not none else '–' }}</td></tr>
+        <tr><td class="l metric prose">80% of outcomes, {{ p.home }} margin</td>
+          <td class="n sep lead">{{ fmtv(p.margin_interval[0], 'signed0') }} to {{ fmtv(p.margin_interval[1], 'signed0') }}</td><td class="n">–</td></tr>
+        <tr><td class="l metric prose">80% of outcomes, total</td>
+          <td class="n sep lead">{{ '%.0f'|format(d.total_interval[0]) }} to {{ '%.0f'|format(d.total_interval[1]) }}</td><td class="n">–</td></tr>
+        {% if d.cover_probability is not none %}
+        <tr><td class="l metric prose">{{ p.home }} covers the market line</td>
+          <td class="n sep lead">{{ fmtv(d.cover_probability, 'pct') }}</td>
+          <td class="n raw">{% if p.market_margin is not none and p.market_margin == (p.market_margin|round) %}push {{ fmtv(d.push_probability, 'pct') }}{% else %}–{% endif %}</td></tr>
+        {% endif %}
+        {% if d.over_probability is not none %}
+        <tr><td class="l metric prose">Over the market total</td>
+          <td class="n sep lead">{{ fmtv(d.over_probability, 'pct') }}</td><td class="n">–</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pair">
+    <div class="scroll">
+      <div class="caption">What moves the margin</div>
+      <table>
+        <thead><tr><th class="l">Driver</th><th class="n">Points</th><th class="l">Favors</th></tr></thead>
+        <tbody>
+          {% for driver in p.leading_drivers %}
+          <tr><td class="l metric prose">{{ driver.label }}</td>
+            <td class="n">{{ '%.1f'|format(driver.points|abs) }}</td>
+            <td class="l {{ tcls(p.home if driver.points >= 0 else p.away) }}">{{ p.home if driver.points >= 0 else p.away }}</td></tr>
+          {% endfor %}
+          <tr><td class="l metric prose">Projected margin</td><td class="n lead">{{ '%.1f'|format(p.spread) }}</td><td class="l lead">{{ p.favorite }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll">
+      <div class="caption">Starting quarterbacks and exact margins</div>
+      <table>
+        <thead><tr><th class="l">Club</th><th class="l">Starter</th><th class="n">Rating</th></tr></thead>
+        <tbody>
+          <tr><td class="l metric {{ tcls(p.home) }}">{{ p.home }}</td><td class="l">{{ d.home_starter_name or '–' }}</td><td class="n">{{ fmtv(d.home_qb_rating, 'epa') }}</td></tr>
+          <tr><td class="l metric {{ tcls(p.away) }}">{{ p.away }}</td><td class="l">{{ d.away_starter_name or '–' }}</td><td class="n">{{ fmtv(d.away_qb_rating, 'epa') }}</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead><tr><th class="l">{{ p.favorite }} wins by exactly</th>{% for number, chance in p.key_numbers.items() %}<th class="n">{{ number }}</th>{% endfor %}</tr></thead>
+        <tbody><tr><td class="l metric prose">Probability</td>{% for number, chance in p.key_numbers.items() %}<td class="n">{{ fmtv(chance, 'pct') }}</td>{% endfor %}</tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 class="section">How the model has done</h2>
+  <p class="sub">Every figure below is out of sample: each season is projected by a model fitted only on the seasons before it, and scored with probability settings fitted only on those seasons' held-out errors. {{ b.games|integer }} games, {{ b.first_season }} to {{ b.last_season }}.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Held out</th><th class="n sep lead">Model</th><th class="n">Closing market</th><th class="n">Coin flip</th></tr></thead>
+      <tbody>
+        <tr><td class="l metric prose">Margin error, points</td>
+          <td class="n sep lead">{{ '%.2f'|format(b.spread_error) }}</td>
+          <td class="n">{{ '%.2f'|format(b.market_spread_error) }}</td><td class="n">–</td></tr>
+        <tr><td class="l metric prose">Total error, points</td>
+          <td class="n sep lead">{{ '%.2f'|format(b.total_error) }}</td>
+          <td class="n">{{ '%.2f'|format(b.market_total_error) }}</td><td class="n">–</td></tr>
+        {% if b.win_log_loss is not none %}
+        <tr><td class="l metric prose">Win probability log-loss</td>
+          <td class="n sep lead">{{ '%.3f'|format(b.win_log_loss) }}</td>
+          <td class="n">{{ '%.3f'|format(b.market_win_log_loss) }}</td>
+          <td class="n">{{ '%.3f'|format(b.coin_log_loss) }}</td></tr>
+        {% endif %}
+        {% if b.cover_log_loss is not none %}
+        <tr><td class="l metric prose">Picking covers, log-loss</td>
+          <td class="n sep lead">{{ '%.3f'|format(b.cover_log_loss) }}</td><td class="n">–</td>
+          <td class="n">{{ '%.3f'|format(b.coin_log_loss) }}</td></tr>
+        {% endif %}
+        {% if b.exact_three %}
+        <tr><td class="l metric prose">Games decided by exactly 3</td>
+          <td class="n sep lead">{{ fmtv(b.exact_three.predicted, 'pct') }}</td>
+          <td class="n raw">observed {{ fmtv(b.exact_three.observed, 'pct') }}</td><td class="n">–</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if d.disagreement_table %}
+  <h3>When the model and the market disagree</h3>
+  <p class="sub">A large disagreement is where the model has been most wrong, not a signal. Winning at standard betting prices needs {{ fmtv(d.disagreement_table[0].BREAK_EVEN, 'pct') }} of results.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Gap between model and line</th><th class="n">Games</th><th class="n sep lead">Result on the model's side</th><th class="n sep">Model error</th><th class="n">Market error</th></tr></thead>
+      <tbody>
+        {% for r in d.disagreement_table %}
+        <tr><td class="l metric prose">{% if r.high is none %}{{ '%g'|format(r.low) }} points or more{% elif r.low == 0 %}under {{ '%g'|format(r.high) }} point{{ '' if r.high == 1 else 's' }}{% else %}{{ '%g'|format(r.low) }} to {{ '%g'|format(r.high) }} points{% endif %}</td>
+          <td class="n">{{ r.games|integer }}</td>
+          <td class="n sep lead">{{ fmtv(r.model_side_rate, 'pct') }}</td>
+          <td class="n sep">{{ '%.2f'|format(r.model_error) }}</td>
+          <td class="n">{{ '%.2f'|format(r.market_error) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <h3>By season</h3>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l" rowspan="2">Season</th><th class="n" rowspan="2">Games</th>
+        <th class="group" colspan="2">Margin error</th><th class="group" colspan="2">Total error</th></tr>
+        <tr><th class="n sep">Model</th><th class="n">Market</th><th class="n sep">Model</th><th class="n">Market</th></tr></thead>
+      <tbody>
+        {% for s in b.seasons|reverse %}
+        <tr><td class="l metric">{{ s.season }}</td><td class="n">{{ s.games }}</td>
+          <td class="n sep">{{ '%.2f'|format(s.spread_error) }}</td><td class="n">{{ '%.2f'|format(s.market_spread_error) }}</td>
+          <td class="n sep">{{ '%.2f'|format(s.total_error) }}</td><td class="n">{{ '%.2f'|format(s.market_total_error) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No projection could be built for this game.</p>
+  {% endif %}
+  {{ gloss(proj_keys) }}
 </section>
 
 {#- ============================ Sources ============================ -#}

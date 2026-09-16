@@ -98,6 +98,11 @@ class TeamReportData:
     player_published: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
     player_ngs: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)
     player_pfr: dict[tuple[str, str, str], pd.DataFrame] = field(default_factory=dict)
+    # Stage 7: filled by `projections.attach`, which walks history the bundle
+    # does not carry. None when no projection could be built.
+    projection: object | None = None
+    projection_detail: object | None = None
+    projection_provenance: list = field(default_factory=list)
 
 
 def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:

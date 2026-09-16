@@ -105,7 +105,7 @@ class ProjectedGame:
     win_probability: float                   # for the home team, 0 to 1
     total: float | None = None
     margin_interval: tuple[float, float] | None = None
-    market_margin: float | None = None       # closing spread as a home margin
+    market_margin: float | None = None       # market spread at the build, as a home margin
     market_total: float | None = None
     # Margin -> probability of landing exactly there. The NFL's key numbers
     # (3, 7, 10) are why the margin distribution is empirical and not normal.
@@ -144,7 +144,7 @@ class ProjectedGame:
     def market_gap(self) -> float | None:
         """Model margin minus the market's, in points.
 
-        Positive means the model likes the home team more than the close does.
+        Positive means the model likes the home team more than the market does.
         This is the number that says whether a projection is telling the reader
         anything the market has not already priced.
         """

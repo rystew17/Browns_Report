@@ -305,16 +305,16 @@ CONFIDENCE = Scale("confidence", "at_least", (
 # has not already priced.
 MARKET_GAP = Scale("market_gap", "at_least", (
     (3.0, "wide", (
-        "a real disagreement with the market", "a long way from the closing line",
+        "a real disagreement with the market", "a long way from the market line",
         "well clear of the market",
     )),
     (1.5, "some", (
-        "a little clear of the market", "modestly off the closing line",
+        "a little clear of the market", "modestly off the market line",
         "a mild disagreement",
     )),
     (0.0, "aligned", (
-        "in line with the market", "close to the closing line",
-        "saying what the market says", "no argument with the close",
+        "in line with the market", "close to the market line",
+        "saying what the market says", "no argument with the line",
     )),
 ))
 
@@ -434,7 +434,7 @@ PLAYER_SHARE_TEMPLATES = (
 HEALTH_TEMPLATES = (
     "{possessive} {unit} {verb} {phrase}: {availability} of {pronoun} usual "
     "snaps available, {names}",
-    "{club} is {phrase} {preposition} — {availability} of {pronoun} usual "
+    "{club} is {phrase} {preposition} — {availability} of the unit's usual "
     "snaps, with {names}",
     "{unit_cap}: {phrase} for {club} at {availability} of {pronoun} usual "
     "snaps, {names}",
@@ -504,10 +504,21 @@ PROJECTION_TEMPLATES = (
     "{phrase_cap}: {favorite} by {margin} over {underdog}, {confidence} to win",
 )
 
+# A report is built before kickoff, so the line it reads is the market's
+# current one, not the close: "the market closed TB by 8.5" was false on every
+# build. The held-out record is still measured against real closing lines.
 MARKET_TEMPLATES = (
-    "against a close of {market}, the model makes it {model} — {phrase}",
-    "the market closed {market} and the model says {model}: {phrase}",
-    "{phrase_cap} — {model} against a close of {market}",
+    "against a market line of {market}, the model makes it {model} — {phrase}",
+    "the market has {market} and the model says {model}: {phrase}",
+    "{phrase_cap} — {model} against a market line of {market}",
+)
+
+# Added when the model and the market favor different clubs, which the
+# spread figures alone leave the reader to notice.
+MARKET_SIDES_TEMPLATES = (
+    "the two do not even agree on the favorite",
+    "that puts the model and the market on opposite sides",
+    "the model and the market pick different favorites",
 )
 
 # None of these opens on the figure: a sentence beginning with a numeral
@@ -519,8 +530,8 @@ MARKET_TEMPLATES = (
 DISAGREEMENT_TEMPLATES = (
     "when the model and the market have been {band} apart, the result has landed "
     "on the model's side of the line {rate} of the time across {games} — {verdict}",
-    "across {games} held-out games with a gap of {band}, the model's side of the "
-    "line won {rate} of them — {verdict}",
+    "across {games} held out with a gap of {band}, the result came in on the "
+    "model's side of the line {rate} of the time — {verdict}",
     "gaps of {band} have gone the model's way {rate} of the time over {games} — "
     "{verdict}",
 )
@@ -554,6 +565,7 @@ TEMPLATES = {
     "projection": PROJECTION_TEMPLATES,
     "market": MARKET_TEMPLATES,
     "driver": DRIVER_TEMPLATES,
+    "market_sides": MARKET_SIDES_TEMPLATES,
     "disagreement": DISAGREEMENT_TEMPLATES,
     "depth_listed": DEPTH_LISTED_TEMPLATES,
     "depth_unlisted": DEPTH_UNLISTED_TEMPLATES,

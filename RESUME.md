@@ -633,3 +633,122 @@ the numbers underneath, not just the wording:
 * **"Sack rate allowed" for a defense.** A defense allows yards and EPA but
   forces sacks, stuffs and three-and-outs; `findings.DEFENSE_FORCES` names
   those "defensive sack rate" instead.
+
+## Stage 7 -- projection engines (built; awaiting review)
+
+Package `projections/`: `history` (games and passer games from the corpus,
+results withheld after the cutoff), `elo`, `quarterbacks`, `scoring`,
+`distribution`, `model`, `backtest`, `engine`, and `attach` (the only seam the
+build touches). `cli build` calls `attach`; a projection that cannot be built
+leaves the report without one and prints a warning instead of failing.
+The whole walk -- 1999 to the cutoff, 7,000+ games, every held-out refit --
+runs in about four seconds once the passer cache in `data/derived/` is warm.
+
+### What the data said, and what the model does about it
+
+* **The bar.** Closing-line margin MAE is 9.97 over 2012-25 and 9.83 over
+  2018-25. The spread in `schedules` is positive when the home team is
+  favored. The line is only ever the comparison, never an input.
+* **Margins are not normal.** |margin| = 3 is 15.1% of games against 5.3% for
+  a normal curve with the same spread; 7 is about 9% against 5%. Residual SD
+  is ~13 and flat across spread and total sizes, so one SD serves every game.
+  `distribution.MarginDistribution` is a smooth normal reweighted per |margin|
+  by held-out residual frequencies, fitted from 2015 (the extra point moved
+  back and changed 6/8-point frequencies). Totals barely cluster: plain normal,
+  over/under threshold `floor(line) + 0.5` so whole and half lines agree.
+* **Home field is not a constant.** About 3 points in the early 2000s, about 1
+  in 2018-21. `elo` estimates it each season from the previous five seasons'
+  home games (default 2.5 until 200 games exist).
+* **Team strength = margin Elo in points** (k 0.08 of the error, blowouts
+  capped at 21, 55% carried over an offseason). Team EPA ratings added under
+  0.03 points of MAE over it held out, so they are not in the model.
+* **Quarterbacks are the biggest single gain.** A change of starter is worth
+  about 3 points. `quarterbacks` rates EPA per dropback above league with
+  decay, shrunk toward an experience prior (a debut start runs -0.170 below
+  league; thresholds at 1/3/8/16/40 starts). The spread uses each team's
+  starter against its usual one (strength already prices in the usual
+  starter) and the starter-vs-starter matchup.
+* **Ridge on standardized features, no intercept, not centered**, so the
+  drivers sum exactly to the projection and the page can list them. Spread
+  features: home field, strength, QB against usual, QB matchup. Total
+  features: scoring ratings, indoor, wind, combined QB.
+
+### Held out (the Projections page prints these; this build)
+
+| 2012-2025, 3,829 games | Model | Closing line | Coin |
+|---|---|---|---|
+| Margin MAE | 10.17 | 9.97 | |
+| Total MAE | 10.63 | 10.51 | |
+| Win log-loss | 0.624 | 0.612 | 0.693 |
+| Cover log-loss | 0.706 | | 0.693 |
+| Exactly 3 | 13.2% predicted | 14.5% observed | |
+
+Season by season the model trails the line on margin in 12 of 14 years.
+**This does not meet the roadmap's Stage 7 "done when" (beat the naive
+baseline measured against closing lines) if the baseline is the line itself**
+-- it beats the coin and a no-information margin comfortably, and it does
+not beat the market. The page and the prose say so plainly.
+
+### Disagreement is not an edge
+
+Bucketed by |model - line|, the result landed on the model's side 49.3%,
+47.2%, 54.2%, 52.3%, 49.1% and 50.6% (gaps under 1, 1-2, 2-3, 3-4.5, 4.5-6,
+6+). No band clears the 52.4% break-even at -110 with any sample weight, and
+the model's error is worst exactly where the gap is largest (13.2 vs 11.3 at
+6+). `engine.disagreement_record` attaches this game's band; the note words
+it as "a coin flip" and never as a signal.
+
+### Bugs caught on the way
+
+* 1999 schedules have no gametime: kickoffs were NaT, sorted after 2026 and
+  259 games vanished from the walk. `history.DEFAULT_KICKOFF` fills 13:00.
+* QB experience prior thresholds were off by one.
+* Totals continuity: `line + 0.5` treated 41 and 41.5 differently.
+* The first leak test asserted a false property (in-season rating updates
+  are legitimate); rewritten to assert that no result after the cutoff can
+  change any projection.
+* Backtest with too little history hit `min()` of an empty list; now a clear
+  ValueError, which `attach` turns into a warning.
+
+### Wiring into the report
+
+* New **Projections** tab before the Player Appendix: note, model-vs-market
+  table, drivers, starters with ratings, exact-margin odds, held-out record,
+  disagreement table, by-season table, glossary (margin_elo, qb_rating,
+  key_numbers, backtest, disagreement). The Matchup page carries one line.
+* Provenance: the corpus files the projection read are listed with the
+  bundle's own fetches, deduplicated by (url, sha256).
+* **"Close" is wrong before kickoff.** Every build runs before the game, so
+  the schedules line is the current market line. The note, table headers and
+  glossary say "market line"; only the held-out record (real closes) says
+  "closing". A test fails on any "closed"/"the close" in the note. Note that
+  a rebuild of a past game as of an earlier cutoff still reads today's
+  schedules file, whose line is by then the close.
+* When model and market favor different clubs the note says so
+  (`voice.MARKET_SIDES_TEMPLATES`).
+* Driver sentences say "2.0 points of that", so they sit directly after the
+  margin, before the total.
+* Prose fixes from reading three games: "across 169 games held-out games";
+  backtest sentence in present tense for a finished span; health template's
+  "their usual snaps" after "at cornerback"; Team Profiles section notes
+  printing "EPA per dropback is a glaring weakness for CLE" for the offense
+  and the defense (the section notes now read the same qualified labels:
+  "EPA per dropback allowed", "Defensive hit-or-sack rate").
+  `scripts/read_notes.py` also flags a noun repeated one word apart.
+* Layout: driver labels and this page's numeric headers wrap; tighter cell
+  padding under 760px. Zero horizontal scroll at 1280 and 800; zero table
+  scroll at 375.
+
+### Network suite
+
+`test_render_network` attaches the projection (reading the real corpus, not
+re-downloading 319 MB) and checks the printed projection against the
+computed one. `test_browns_club_site_parses` skips when clevelandbrowns.com
+is between weekly reports (injury-report shell present, no tables, seen
+Wednesday 9am ET); a redesign that drops the shell still fails.
+
+### Still to do in Stage 7
+
+Player props (the roadmap puts them here). Anything betting-facing is Stage 8.
+Rest, travel and weather beyond indoor and wind have not been tested as
+features.

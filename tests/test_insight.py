@@ -137,6 +137,7 @@ BANK_FIELDS = {
     "projection": dict(favorite="TB", underdog="CLE", margin="8.2",
                        confidence="74%"),
     "market": dict(market="TB by 8.5", model="TB by 8.2"),
+    "market_sides": dict(),
     "driver": dict(label="pass protection", points="3.1 points", team="CLE",
                    possessive="CLE's"),
     "disagreement": dict(band="4.5 to 6 points", rate="49.1%", games="169 games",
@@ -643,6 +644,8 @@ def test_the_backtest_verdict_is_stated_precisely(model_error, market_error, ver
                                                margin_error=model_error,
                                                market_margin_error=market_error))
     assert verdict in text
+    # A finished span of seasons is reported in the past tense.
+    assert " is " not in text and "was off by" in text
 
 
 def test_a_disagreement_carries_its_held_out_record_and_never_reads_as_an_edge(ledger):
@@ -667,3 +670,57 @@ def test_a_winning_record_is_still_not_called_proof(ledger):
                              model_error=13.3, market_error=11.4)
     sentence = notes.disagreement_sentence(record, ledger, subject="X@Y")
     assert "6 or more points" in sentence and "not proof" in sentence
+
+
+def test_every_disagreement_phrasing_names_its_games_once():
+    """"across 169 games held-out games" -- the count already carries its noun."""
+    from browns_report.insight import projection as pj
+
+    record = pj.Disagreement(low=4.5, high=6.0, games=169, model_side_rate=0.491,
+                             model_error=11.3, market_error=10.4)
+    ledger = voice.Ledger()
+    said = {notes.disagreement_sentence(record, ledger, subject="CLE@TB")
+            for _ in voice.DISAGREEMENT_TEMPLATES}
+    assert len(said) == len(voice.DISAGREEMENT_TEMPLATES)
+    for sentence in said:
+        assert len(re.findall(r"\bgames?\b", sentence)) == 1, sentence
+
+
+def test_the_drivers_follow_the_margin_they_divide():
+    """A driver says "2.0 points of that"; after the total or the market line,
+    "that" pointed at the wrong number."""
+    from browns_report.insight import projection as pj
+
+    drivers = (pj.Driver(label="Team strength from results", points=2.0),
+               pj.Driver(label="Home field", points=2.0))
+    game = _projected(margin=3.9, drivers=drivers)
+    first = notes.projection_note(game, voice.Ledger())[0]
+    assert first.index("Team strength") < first.index("The total projects")
+    assert first.index("Home field") < first.index("The total projects")
+
+
+def test_a_health_pronoun_never_dangles_after_a_preposition(ledger):
+    """"TB is short a contributor at cornerback -- 93.6% of their usual snaps"
+    had no plural for "their" to refer to."""
+    for template in voice.HEALTH_TEMPLATES:
+        if "{preposition}" in template:
+            assert "{pronoun}" not in template, template
+
+
+def test_a_market_line_read_before_kickoff_is_never_called_the_close():
+    """Every build runs before kickoff, so the line it reads has not closed."""
+    for margin, market in ((3.9, 8.5), (-2.6, 2.5), (8.2, 8.5)):
+        text = " ".join(notes.projection_note(
+            _projected(margin=margin, market_margin=market), voice.Ledger()))
+        assert not re.search(r"\bthe close\b|\bclosed\b|\bclosing\b", text.lower()), text
+
+
+@pytest.mark.parametrize("margin, market, opposite", [
+    (2.6, -2.5, True), (-3.0, 1.5, True), (3.9, 8.5, False), (-4.0, -7.0, False)])
+def test_the_note_says_when_the_model_and_market_pick_different_favorites(
+        margin, market, opposite):
+    market_paragraph = notes.projection_note(
+        _projected(margin=margin, market_margin=market), voice.Ledger())[1]
+    said = any(sides[:20].lower() in market_paragraph.lower()
+               for sides in voice.MARKET_SIDES_TEMPLATES)
+    assert said == opposite, market_paragraph

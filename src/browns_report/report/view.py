@@ -27,6 +27,10 @@ from browns_report.metrics import matchups as matchups_mod
 from browns_report.metrics.injuries import match_key
 from browns_report.metrics.profile import DIRECTIONS, WindowProfile
 from browns_report.metrics.units_map import UNIT_LABELS, UNITS, side_for_slot, slot_order
+from browns_report.insight import projection as projection_contract
+from browns_report.projections import backtest as backtest_mod
+from browns_report.projections import elo as elo_mod
+from browns_report.projections import quarterbacks as qb_mod
 
 WINDOW_LABELS = ("blend", "season", "prior")
 ADVANCED = "Advanced: EPA and expected"
@@ -591,9 +595,21 @@ def games_played(windows: dict[str, WindowProfile], team: str) -> dict[str, int]
     return {label: len(windows[label].games.get(team, [])) for label in ("season", "prior")}
 
 
-def provenance_rows(bundle) -> list[dict[str, Any]]:
+def provenance_rows(bundle, extra: Iterable[dict] = ()) -> list[dict[str, Any]]:
+    """Every source behind the page, once each.
+
+    `extra` holds corpus manifests read after the bundle was built -- the
+    projection walks eighteen seasons of play-by-play the bundle never carries,
+    and those files belong in the audit as much as anything the tables use.
+    """
     rows = []
-    for item in bundle.provenance():
+    seen: set[tuple[str, str]] = set()
+    items = list(bundle.provenance()) + [{"kind": "corpus", **row} for row in extra]
+    for item in items:
+        key = (str(item.get("url", "")), str(item.get("sha256", "")))
+        if key in seen:
+            continue
+        seen.add(key)
         kind = item.get("kind", "")
         if kind == "corpus":
             what = f"{item.get('dataset')}" + (f" {item['season']}" if item.get("season") else "")
@@ -632,6 +648,8 @@ def page_glossary_keys() -> dict[str, list[str]]:
         "health_keys": ["unit_health", "play_rate", "depth_movement",
                         "depth_vs_usage", "notes"],
         "player_keys": ["cards", "player_sources", "percentile", "notes"],
+        "proj_keys": ["projection", "margin_elo", "qb_rating", "key_numbers", "backtest",
+                      "disagreement"],
     }
 
 
@@ -809,7 +827,48 @@ def glossary() -> dict[str, str]:
                     f"within {findings_mod.RANK_EDGE} of an end of the league -- so a contrast can "
                     f"never be manufactured out of middling figures, and whatever a contrast has "
                     f"already said is left out of the notes under the tables below it.",
-        "projection": "A projection states the home team's margin, what the market closed at, what "
+        "margin_elo": (
+            f"Team strength in points, walked forward through every game since 1999. The rating gap "
+            f"plus home field is the projected margin, and each result moves both teams by "
+            f"{elo_mod.EloParams().k:g} of the error, with a blowout counted only up to "
+            f"{elo_mod.EloParams().cap:g} points. {elo_mod.EloParams().carry:.0%} of a rating survives "
+            f"an offseason. Home field is not a constant: it fell from about three points in the "
+            f"early 2000s to about one in 2018-21, so it is estimated each season from the previous "
+            f"{elo_mod.EloParams().hfa_seasons} seasons' home games."),
+        "qb_rating": (
+            f"Each quarterback's EPA per dropback above league, built from every dropback he has "
+            f"taken, with older games fading. A rating starts from what quarterbacks with his "
+            f"experience have done -- a career first start runs "
+            f"{qb_mod.EXPERIENCE_PRIOR[0][1]:+.3f} below league -- and earns its way off that "
+            f"prior over about {qb_mod.QuarterbackParams().prior_dropbacks:g} dropbacks. The "
+            f"projection uses each starter against his team's usual quarterback, because team "
+            f"strength already prices the usual starter in, and the two starters against each "
+            f"other. Held out, this was the largest single gain in the model."),
+        "key_numbers": (
+            "How often a game lands on each exact margin. NFL margins are not normal: a game is "
+            "decided by exactly 3 points about 15% of the time where a normal curve says about 5%, "
+            "and 7 about 9% against 5%. The distribution is a smooth curve around the projection "
+            f"reweighted per margin by how often games really land there, fitted from "
+            f"{backtest_mod.FIRST_WEIGHT_SEASON} -- the season the extra point moved back and changed "
+            f"how often six- and eight-point games happen. Totals cluster far less and use a plain "
+            f"curve."),
+        "backtest": (
+            f"Every season from {backtest_mod.FIRST_TEST_SEASON} is projected by a model fitted only on "
+            f"the seasons before it, and its probabilities are scored with settings fitted only on "
+            f"those seasons' held-out errors, never on in-sample ones, which are narrower than the "
+            f"truth. Log-loss scores a probability: lower is better, and a coin flip scores "
+            f"{__import__('math').log(2):.3f}. The closing line is the comparison throughout and is "
+            f"never an input."),
+        "disagreement": (
+            f"How projections that differed from the closing line by about this much have resolved "
+            f"held out: how often the result landed on the model's side of the line, and each "
+            f"side's error in those games. Across every size of gap the model's side has come in "
+            f"about half the time, and its error is worst exactly where the gap is largest. "
+            f"Winning at standard betting prices needs "
+            f"{projection_contract.Disagreement.BREAK_EVEN:.1%} of results, so a gap is not an edge. "
+            f"The record is measured against closing lines; this game's gap is against the line "
+            f"as it stood at the build, which can still move before kickoff."),
+        "projection": "A projection states the home team's margin, the market's line at the build, what "
                       "drives the gap, and how the model has done on games held out of its own "
                       "fitting. The last of those is not optional: a margin with no record behind "
                       "it is described as a read on the two teams, never as a forecast, and a model "

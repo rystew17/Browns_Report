@@ -35,10 +35,17 @@ MIN_TRAINING_GAMES = 200
 
 
 def _no_vig(home_ml: np.ndarray, away_ml: np.ndarray) -> np.ndarray:
+    """The market's win probability with its margin removed.
+
+    `np.where` evaluates both branches, so a line of exactly -100 divides by
+    zero in the branch it then discards; the warning is silenced, not the case.
+    """
     def implied(ml):
-        return np.where(ml < 0, -ml / (-ml + 100.0), 100.0 / (ml + 100.0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(ml < 0, -ml / (-ml + 100.0), 100.0 / (ml + 100.0))
     home, away = implied(home_ml), implied(away_ml)
-    return home / (home + away)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return home / (home + away)
 
 
 def _log_loss(p: np.ndarray, y: np.ndarray) -> float:

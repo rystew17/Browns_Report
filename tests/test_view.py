@@ -44,3 +44,25 @@ def test_every_definition_is_shown_somewhere():
     """An entry no page asks for is one nobody will ever read."""
     shown = {key for keys in view.page_glossary_keys().values() for key in keys}
     assert not (set(view.glossary()) - shown), sorted(set(view.glossary()) - shown)
+
+
+def test_a_colliding_defensive_label_reads_as_the_unit_pages_word_it():
+    """Team Profiles carries "EPA per dropback" for a team's offense and for the
+    defense, and a section note printed both as "EPA per dropback is a glaring
+    weakness for CLE" -- of opposite units."""
+    from browns_report.report.render_html import _disambiguated
+
+    def row(label, source, metric):
+        return view.Row(label=label, glossary="", kind="epa", source=source,
+                        metric=metric, direction=True)
+
+    out = _disambiguated([row("EPA per dropback", "offense", "epa_per_dropback"),
+                          row("EPA per dropback", "defense", "epa_per_dropback"),
+                          row("Hit-or-sack rate", "offense", "hit_or_sack_rate"),
+                          row("Hit-or-sack rate", "defense", "hit_or_sack_rate"),
+                          row("Penalties", "coaching", "penalties"),
+                          row("Penalties", "offense", "penalties")])
+    assert [r.label for r in out] == [
+        "EPA per dropback", "EPA per dropback allowed",
+        "Hit-or-sack rate", "Defensive hit-or-sack rate",
+        "Penalties (discipline)", "Penalties (offense)"]

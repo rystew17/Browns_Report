@@ -439,9 +439,10 @@ def projection_note(projected, ledger: voice.Ledger) -> list[str]:
     """What the model says, what the market says, and how the model has done.
 
     Stage 7 fits the model; this only words it. The order is deliberate: the
-    projection, then the disagreement with the close, then the reasons, then
-    the held-out record -- so a reader never meets a confident number before
-    meeting the evidence for trusting it.
+    projection and the reasons for it (the driver sentences say "of that", so
+    they must follow the margin they divide), then the disagreement with the
+    close and how gaps that size have resolved, then the held-out record -- so
+    the note closes on the evidence for how far to trust the number.
     """
     if projected is None:
         return []
@@ -461,6 +462,17 @@ def projection_note(projected, ledger: voice.Ledger) -> list[str]:
                            "phrase_cap": phrase[:1].upper() + phrase[1:],
                        })
     line = [headline]
+    # The driver sentences divide the margin ("2.0 points of that"), so they
+    # sit straight after it; the total comes once the margin is explained.
+    for driver in projected.leading_drivers[:BUDGET["projection"]]:
+        team = projected.home if driver.points >= 0 else projected.away
+        line.append(_render("driver", ledger, subject=driver.label,
+                            aspect="driver", fields={
+                                "label": g.lower_first(driver.label),
+                                "points": f"{_points(driver.points)} points",
+                                "team": team,
+                                "possessive": g.possessive(team),
+                            }))
     if projected.total is not None:
         line.append(g.sentence(f"The total projects {projected.total:.1f}"))
     parts.append(g.join_sentences(line))
@@ -469,33 +481,24 @@ def projection_note(projected, ledger: voice.Ledger) -> list[str]:
     if gap is not None:
         market_phrase = ledger.describe("market_gap", abs(gap), subject=subject,
                                         aspect="market") or "in line with the market"
-        parts.append(_render("market", ledger, subject=subject, aspect="market",
-                             fields={
-                                 "market": _spread_text(projected.market_margin,
-                                                        projected.home, projected.away),
-                                 "model": _spread_text(projected.margin,
-                                                       projected.home, projected.away),
-                                 "phrase": market_phrase,
-                                 "phrase_cap": market_phrase[:1].upper() + market_phrase[1:],
-                             }))
+        market = [_render("market", ledger, subject=subject, aspect="market",
+                          fields={
+                              "market": _spread_text(projected.market_margin,
+                                                     projected.home, projected.away),
+                              "model": _spread_text(projected.margin,
+                                                    projected.home, projected.away),
+                              "phrase": market_phrase,
+                              "phrase_cap": market_phrase[:1].upper() + market_phrase[1:],
+                          })]
+        if projected.margin * projected.market_margin < 0:
+            market.append(_render("market_sides", ledger, subject=subject,
+                                  aspect="sides", fields={}))
+        parts.append(g.join_sentences(market))
 
     record = getattr(projected, "disagreement", None)
     if gap is not None and record is not None:
         parts.append(disagreement_sentence(record, ledger, subject=subject))
 
-    drivers = projected.leading_drivers[:BUDGET["projection"]]
-    if drivers:
-        said = []
-        for driver in drivers:
-            team = projected.home if driver.points >= 0 else projected.away
-            said.append(_render("driver", ledger, subject=driver.label,
-                                aspect="driver", fields={
-                                    "label": g.lower_first(driver.label),
-                                    "points": f"{_points(driver.points)} points",
-                                    "team": team,
-                                    "possessive": g.possessive(team),
-                                }))
-        parts.append(g.join_sentences(said))
 
     honesty = backtest_sentence(projected.backtest)
     if honesty:
@@ -524,7 +527,7 @@ def backtest_sentence(backtest) -> str:
             "description of the two teams rather than as a forecast")
     seasons = f"{backtest.seasons[0]}-{backtest.seasons[1]}"
     said = [f"Held out over {seasons}, across {g.count_of(backtest.games, 'game')}, "
-            f"the model's margin is off by {backtest.margin_error:.1f} points on average"]
+            f"the model's margin was off by {backtest.margin_error:.1f} points on average"]
     if backtest.market_margin_error is not None:
         difference = backtest.margin_error - backtest.market_margin_error
         if abs(difference) < LEVEL_WITH:
@@ -533,7 +536,7 @@ def backtest_sentence(backtest) -> str:
             verdict = "worse than"
         else:
             verdict = "better than"
-        said.append(f"that is {verdict} the closing line's "
+        said.append(f"that was {verdict} the closing line's "
                     f"{backtest.market_margin_error:.1f}")
     return g.join_sentences(said)
 

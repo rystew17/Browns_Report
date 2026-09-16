@@ -36,6 +36,7 @@ PAGES = {
     "punit2": "Offense vs defense (2)",
     "phealth": "Depth and unit health",
     "pst": "Special teams",
+    "pproj": "Projections",
     "pplayers": "Player appendix",
 }
 
@@ -78,6 +79,10 @@ def problems(sentence: str) -> list[str]:
     if not sentence.rstrip().endswith((".", "?")):
         faults.append("no full stop")
     faults += [f"doubled word:{d.strip()}" for d in DOUBLED if d in lowered]
+    # "across 169 games held-out games": the same noun twice with one word between.
+    near = re.search(r"([a-z]{4,}?)s? [a-z-]+ s?", lowered)
+    if near:
+        faults.append(f"near-doubled word:{near.group(0)}")
     if re.search(r"over 20\d\d", lowered) and (" is " in lowered or " are " in lowered):
         faults.append("finished season in the present tense")
     # Per sentence, not per paragraph: the game note is several sentences, and

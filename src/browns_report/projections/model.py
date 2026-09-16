@@ -53,7 +53,7 @@ TOTAL_FEATURES = ("scoring", "indoor", "wind", "qb_combined")
 SPREAD_LABELS = {
     "home_field": "Home field",
     "strength": "Team strength from results",
-    "qb_against_usual": "Each starter against his team's usual quarterback",
+    "qb_against_usual": "Each team's starter against its usual quarterback",
     "qb_matchup": "The quarterback matchup",
 }
 
