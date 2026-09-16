@@ -1,0 +1,290 @@
+"""The projection engines, on hand-built games.
+
+Each test pins a property the backtests showed matters, or a bug already
+caught once: leak-freedom, the 1999 kickoff ordering, the quarterback prior's
+off-by-one, a pre-play-by-play starter, the totals continuity correction, and
+drivers that sum to the projection.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from browns_report.projections import (backtest, distribution, elo, engine, history, model,
+                                       quarterbacks, scoring)
+
+
+def _games(rows, *, finished=True):
+    """A minimal history frame: (season, home, away, home_score, away_score)."""
+    frame = pd.DataFrame(rows, columns=["season", "home_team", "away_team", "home_score", "away_score"])
+    frame["game_id"] = [f"g{i}" for i in range(len(frame))]
+    frame["result"] = frame.home_score - frame.away_score
+    frame["total"] = frame.home_score + frame.away_score
+    frame["finished"] = finished
+    frame["neutral"] = False
+    frame["home_qb_id"] = None
+    frame["away_qb_id"] = None
+    frame["roof"] = "outdoors"
+    frame["wind"] = 5.0
+    frame["spread_line"] = 0.0
+    frame["total_line"] = 44.0
+    frame["home_moneyline"] = np.nan
+    frame["away_moneyline"] = np.nan
+    return frame
+
+
+# ---------------------------------------------------------------------------
+# History
+# ---------------------------------------------------------------------------
+
+
+def test_a_game_without_a_kickoff_time_is_kept_and_ordered_by_its_date():
+    """All 259 games of 1999 lack a kickoff time. The boundary rule dropped
+    them, and a missing kickoff sorts last -- so they would have been walked
+    after 2026, regressing every rating at the end of history."""
+    schedule = pd.DataFrame({
+        "game_id": ["1999_01_A_B", "2000_01_A_B"], "season": [1999, 2000],
+        "game_type": ["REG", "REG"], "week": [1, 1],
+        "gameday": ["1999-09-12", "2000-09-03"], "gametime": [None, "13:00"],
+        "home_team": ["B", "B"], "away_team": ["A", "A"],
+        "home_score": [20, 17], "away_score": [10, 14], "result": [10, 3], "total": [30, 31],
+        "location": ["Home", "Home"],
+    })
+    games = history.games(schedule, as_of=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    assert list(games.game_id) == ["1999_01_A_B", "2000_01_A_B"]
+    assert games.finished.all()
+
+
+def test_a_score_after_the_cutoff_is_withheld_from_the_walk():
+    """A rebuilt report must not see results that were not final at its cutoff."""
+    schedule = pd.DataFrame({
+        "game_id": ["early", "late"], "season": [2026, 2026], "game_type": ["REG", "REG"],
+        "week": [1, 2], "gameday": ["2026-09-13", "2026-09-20"], "gametime": ["13:00", "13:00"],
+        "home_team": ["B", "B"], "away_team": ["A", "A"],
+        "home_score": [20, 30], "away_score": [10, 0], "result": [10, 30], "total": [30, 30],
+        "location": ["Home", "Home"],
+    })
+    games = history.games(schedule, as_of=datetime(2026, 9, 16, tzinfo=timezone.utc))
+    late = games.set_index("game_id").loc["late"]
+    assert not late.finished and np.isnan(late.result)
+
+
+# ---------------------------------------------------------------------------
+# Elo
+# ---------------------------------------------------------------------------
+
+
+def test_elo_never_sees_a_game_before_it_is_played():
+    """Changing a later result must not move any earlier pre-game figure."""
+    rows = [(2020, "A", "B", 30, 10), (2020, "B", "C", 21, 20), (2020, "C", "A", 7, 35)]
+    first = elo.walk(_games(rows))
+    changed = rows[:2] + [(2020, "C", "A", 50, 0)]
+    second = elo.walk(_games(changed))
+    assert np.allclose(first.edge[:3], second.edge[:3])
+    assert first.ratings != second.ratings
+
+
+def test_elo_ratings_stay_zero_sum_and_regress_between_seasons():
+    params = elo.EloParams(k=0.1, carry=0.5, cap=21, hfa_default=0.0)
+    walk = elo.walk(_games([(2020, "A", "B", 24, 10), (2021, "A", "B", 10, 10)]), params)
+    # Each game moves the two teams by equal and opposite amounts.
+    assert sum(walk.ratings.values()) == pytest.approx(0.0)
+    # 2020 left A at +1.4; 2021 opens at half of it.
+    assert walk.edge[1] == pytest.approx(2 * 1.4 * 0.5)
+
+
+def test_a_blowout_counts_only_up_to_the_cap():
+    params = elo.EloParams(k=0.1, carry=1.0, cap=21, hfa_default=0.0)
+    capped = elo.walk(_games([(2020, "A", "B", 60, 0), (2020, "A", "B", 0, 0)]), params)
+    at_cap = elo.walk(_games([(2020, "A", "B", 21, 0), (2020, "A", "B", 0, 0)]), params)
+    assert capped.edge[1] == pytest.approx(at_cap.edge[1])
+
+
+def test_home_field_falls_back_until_there_are_enough_seasons_to_estimate_it():
+    walk = elo.walk(_games([(2020, "A", "B", 10, 0)]), elo.EloParams(hfa_default=2.5))
+    assert walk.home_field[0] == pytest.approx(2.5)
+
+
+# ---------------------------------------------------------------------------
+# Quarterbacks
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("prior_starts, value", [
+    (0, -0.170),   # a career first start
+    (1, -0.121), (2, -0.121),              # 2nd-3rd
+    (3, -0.086), (7, -0.086),              # 4th-8th
+    (8, -0.068), (15, -0.068),             # 9th-16th
+    (16, 0.010), (39, 0.010),              # 17th-40th
+    (40, 0.044), (200, 0.044),             # 41st on
+])
+def test_the_experience_prior_counts_starts_made_before_the_game(prior_starts, value):
+    """The buckets were measured by career start number; the walk counts prior
+    starts. Transcribing them was off by one once."""
+    assert quarterbacks.experience_prior(prior_starts) == pytest.approx(value)
+
+
+def test_a_starter_nobody_has_seen_starts_from_the_debut_prior():
+    games = _games([(2020, "A", "B", 20, 17)])
+    games["home_qb_id"], games["away_qb_id"] = "newbie", "newbie2"
+    walk = quarterbacks.walk(games, pd.DataFrame(columns=["game_id", "season", "posteam",
+                                                          "passer_player_id", "dropbacks", "qb_epa"]))
+    assert walk.home_rating[0] == pytest.approx(-0.170)
+
+
+def test_a_week_with_no_listed_starter_assumes_last_weeks():
+    games = _games([(2020, "A", "B", 20, 17), (2020, "A", "B", 20, 17)])
+    games.loc[0, ["home_qb_id", "away_qb_id"]] = ["qa", "qb"]
+    games.loc[1, "finished"] = False
+    walk = quarterbacks.walk(games, pd.DataFrame(columns=["game_id", "season", "posteam",
+                                                          "passer_player_id", "dropbacks", "qb_epa"]))
+    assert walk.home_starter[1] == "qa" and walk.away_starter[1] == "qb"
+
+
+def test_a_starter_from_before_play_by_play_does_not_crash_the_offseason():
+    """He has starts but no evidence, and decaying evidence he never had raised
+    a KeyError on the first production run."""
+    games = _games([(2008, "A", "B", 20, 17), (2009, "A", "B", 20, 17)])
+    games["home_qb_id"], games["away_qb_id"] = "veteran", "other"
+    walk = quarterbacks.walk(games, pd.DataFrame(columns=["game_id", "season", "posteam",
+                                                          "passer_player_id", "dropbacks", "qb_epa"]))
+    assert np.isfinite(walk.home_rating).all()
+
+
+def test_a_better_starter_than_usual_moves_the_adjustment_his_way():
+    passers = pd.DataFrame({
+        "game_id": ["g0", "g1"], "season": [2020, 2020], "posteam": ["A", "A"],
+        "passer_player_id": ["star", "star"], "dropbacks": [40, 40], "qb_epa": [12.0, 12.0]})
+    games = _games([(2020, "A", "B", 20, 17), (2020, "A", "B", 20, 17), (2020, "A", "B", 20, 17)])
+    games["home_qb_id"] = ["backup", "backup", "star"]
+    games["away_qb_id"] = "opp"
+    walk = quarterbacks.walk(games, passers)
+    # A's usual is the backup; the star starting in game 2 is an upgrade.
+    assert walk.adjustment[2] > 0
+
+
+# ---------------------------------------------------------------------------
+# Scoring
+# ---------------------------------------------------------------------------
+
+
+def test_scoring_ratings_start_at_the_league_default_and_learn_from_results():
+    walk = scoring.walk(_games([(2020, "A", "B", 40, 30), (2020, "A", "B", 40, 30)]),
+                        scoring.ScoringParams(rate=0.1, league_default=21.0))
+    assert walk.expected_total[0] == pytest.approx(42.0)
+    assert walk.expected_total[1] > 42.0
+
+
+# ---------------------------------------------------------------------------
+# Distribution
+# ---------------------------------------------------------------------------
+
+
+def test_every_margin_distribution_sums_to_one():
+    dist = distribution.MarginDistribution(sd=13.0)
+    assert np.allclose(dist.pmf([-7.0, 0.0, 3.5]).sum(axis=1), 1.0)
+
+
+def test_an_even_game_is_a_coin_flip():
+    dist = distribution.MarginDistribution(sd=13.0)
+    assert dist.win_probability(0.0)[0] == pytest.approx(0.5)
+
+
+def test_fitted_weights_find_a_planted_key_number():
+    """A result that lands on 3 far more than a smooth curve allows must come
+    back with a weight well above one at 3."""
+    rng = np.random.default_rng(7)
+    mu = rng.normal(0, 4, 3000)
+    results = np.round(mu + rng.normal(0, 13, 3000))
+    results[:600] = np.sign(results[:600] + 0.1) * 3
+    weights = distribution.fit_weights(mu, results, sd=13.0)
+    assert weights[3] > 2.0 and weights[3] > weights[4] * 2
+
+
+def test_cover_push_and_the_rest_account_for_every_outcome():
+    dist = distribution.MarginDistribution(sd=13.0)
+    covers, pushes = dist.cover(2.0, 3.0)
+    below = dist.pmf(2.0)[0][distribution.MARGINS < 3].sum()
+    assert covers[0] + pushes[0] + below == pytest.approx(1.0)
+    # A half-point line cannot push.
+    assert dist.cover(2.0, 3.5)[1][0] == pytest.approx(0.0)
+
+
+def test_over_44_and_over_44_and_a_half_both_mean_45_or_more():
+    """`line + 0.5` read 44.5 as 45 or more *and a half*; totals are whole numbers."""
+    totals = distribution.TotalDistribution(sd=13.0)
+    assert totals.over(44.0, 44.5)[0] == pytest.approx(totals.over(44.0, 44.0)[0])
+
+
+# ---------------------------------------------------------------------------
+# Model
+# ---------------------------------------------------------------------------
+
+
+def test_spread_drivers_sum_to_the_projection_and_an_even_game_is_zero():
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(400, 4))
+    y = X @ np.array([1.0, 2.0, -1.0, 0.5]) + rng.normal(0, 1, 400)
+    fit = model.fit_ridge(X, y, model.SPREAD_FEATURES, alpha=1.0, intercept=False)
+    x = np.array([0.3, -1.2, 0.8, 2.0])
+    assert sum(fit.contributions(x).values()) == pytest.approx(float(fit.predict(x)[0]))
+    assert float(fit.predict(np.zeros(4))[0]) == pytest.approx(0.0)
+
+
+# ---------------------------------------------------------------------------
+# Backtest and engine
+# ---------------------------------------------------------------------------
+
+
+def test_no_result_reaches_its_own_projection_or_any_earlier_one():
+    """In-season figures legitimately use games already played that season, so
+    the property is narrower than "a season never sees itself": changing a
+    game's result must leave its own projection, and every earlier one,
+    exactly as it was. Only games after it may move."""
+    rng = np.random.default_rng(3)
+    teams = [f"T{i}" for i in range(8)]
+    rows = []
+    for season in range(2010, 2014):
+        for week in range(90):
+            h, a = rng.choice(teams, 2, replace=False)
+            rows.append((season, h, a, int(rng.integers(0, 40)), int(rng.integers(0, 40))))
+    games = _games(rows)
+    passers = pd.DataFrame(columns=["game_id", "season", "posteam", "passer_player_id",
+                                    "dropbacks", "qb_epa"])
+    _, first = backtest.run(games, model.features(games, passers), first_test=2013, last_test=2013)
+    pivot = int(np.flatnonzero((games.season == 2013).to_numpy())[40])
+    changed = games.copy()
+    changed.loc[pivot, ["home_score", "away_score"]] = [70, 0]
+    changed.loc[pivot, "result"] = 70
+    changed.loc[pivot, "total"] = 70
+    _, second = backtest.run(changed, model.features(changed, passers), first_test=2013, last_test=2013)
+    upto = np.arange(len(games)) <= pivot
+    scored = np.isfinite(first.projected_margin.to_numpy())
+    assert np.allclose(first.projected_margin[upto & scored], second.projected_margin[upto & scored])
+    # and the change does reach the games after it, or this test proves nothing
+    later = ~upto & scored
+    assert not np.allclose(first.projected_margin[later], second.projected_margin[later])
+
+
+def test_the_disagreement_record_reads_the_band_the_gap_falls_in():
+    held_out = pd.DataFrame({
+        "projected_margin": [5.0] * 40 + [0.5] * 40,
+        "spread_line": [0.0] * 80,
+        "result": [7.0] * 20 + [-7.0] * 20 + [1.0] * 40,
+    })
+    record = engine.disagreement_record(held_out, gap=5.2)
+    assert (record.low, record.high) == (4.5, 6.0)
+    assert record.games == 40 and record.model_side_rate == pytest.approx(0.5)
+    assert engine.disagreement_record(held_out, gap=8.0) is None     # too few games in that band
+
+
+def test_a_backtest_with_too_little_history_says_why():
+    games = _games([(2012, "A", "B", 20, 17)])
+    passers = pd.DataFrame(columns=["game_id", "season", "posteam", "passer_player_id",
+                                    "dropbacks", "qb_epa"])
+    with pytest.raises(ValueError, match="finished games"):
+        backtest.run(games, model.features(games, passers), first_test=2012, last_test=2012)

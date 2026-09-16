@@ -69,6 +69,29 @@ class Backtest:
 
 
 @dataclass(frozen=True)
+class Disagreement:
+    """How held-out disagreements with the market of about this size resolved.
+
+    Measured on 2012-2025, the result landed on the model's side of the closing
+    line about half the time in *every* size of disagreement -- 49.1% when the
+    two were 4.5 to 6 points apart -- and the model's error was far worse than
+    the line's exactly when they disagreed most. A large gap is where the model
+    is most wrong, not a signal. A projection that differs from the close has
+    to carry this record, or a reader will read the gap as an edge.
+    """
+
+    low: float
+    high: float | None           # None: open-ended
+    games: int
+    model_side_rate: float       # non-push results on the model's side of the line
+    model_error: float
+    market_error: float
+
+    # Winning at standard -110 prices needs 110/210 of results.
+    BREAK_EVEN = 110 / 210
+
+
+@dataclass(frozen=True)
 class ProjectedGame:
     """One game's projection, in the units a note can print.
 
@@ -89,6 +112,7 @@ class ProjectedGame:
     key_numbers: Mapping[int, float] = field(default_factory=dict)
     drivers: tuple[Driver, ...] = ()
     backtest: Backtest | None = None
+    disagreement: Disagreement | None = None
 
     @property
     def favorite(self) -> str:

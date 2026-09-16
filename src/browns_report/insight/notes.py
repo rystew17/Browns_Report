@@ -479,6 +479,10 @@ def projection_note(projected, ledger: voice.Ledger) -> list[str]:
                                  "phrase_cap": market_phrase[:1].upper() + market_phrase[1:],
                              }))
 
+    record = getattr(projected, "disagreement", None)
+    if gap is not None and record is not None:
+        parts.append(disagreement_sentence(record, ledger, subject=subject))
+
     drivers = projected.leading_drivers[:BUDGET["projection"]]
     if drivers:
         said = []
@@ -510,7 +514,9 @@ def backtest_sentence(backtest) -> str:
 
     The roadmap's bar is that a projection is measured against the close, so a
     projection with no record says so rather than going quiet: a number with no
-    track record behind it is the one a reader most needs warning about.
+    track record behind it is the one a reader most needs warning about. The
+    comparison is stated precisely -- a model that trails the line is "worse
+    than" it, not the softer "no better than".
     """
     if backtest is None:
         return g.sentence(
@@ -520,7 +526,44 @@ def backtest_sentence(backtest) -> str:
     said = [f"Held out over {seasons}, across {g.count_of(backtest.games, 'game')}, "
             f"the model's margin is off by {backtest.margin_error:.1f} points on average"]
     if backtest.market_margin_error is not None:
-        verdict = "better than" if backtest.beats_market else "no better than"
+        difference = backtest.margin_error - backtest.market_margin_error
+        if abs(difference) < LEVEL_WITH:
+            verdict = "roughly level with"
+        elif difference > 0:
+            verdict = "worse than"
+        else:
+            verdict = "better than"
         said.append(f"that is {verdict} the closing line's "
                     f"{backtest.market_margin_error:.1f}")
     return g.join_sentences(said)
+
+
+# Within this many points of average error, a model and the line are level.
+LEVEL_WITH = 0.05
+
+
+def _band_text(low: float, high: float | None) -> str:
+    def points(x: float) -> str:
+        return f"{x:g}"
+    if high is None:
+        return f"{points(low)} or more points"
+    if low == 0:
+        return f"less than {points(high)} points"
+    return f"{points(low)} to {points(high)} points"
+
+
+def disagreement_sentence(record, ledger: voice.Ledger, *, subject: str) -> str:
+    """How disagreements of this size with the market have resolved, held out."""
+    if record.model_side_rate >= record.BREAK_EVEN:
+        verdict = (f"above the {record.BREAK_EVEN:.1%} standard betting prices need, "
+                   f"though on a sample this size that is not proof of anything")
+    elif abs(record.model_side_rate - 0.5) < 0.03:
+        verdict = f"a coin flip, short of the {record.BREAK_EVEN:.1%} standard betting prices need"
+    else:
+        verdict = f"short of the {record.BREAK_EVEN:.1%} standard betting prices need"
+    return _render("disagreement", ledger, subject=subject, aspect="disagreement", fields={
+        "band": _band_text(record.low, record.high),
+        "rate": fmt.pct(record.model_side_rate),
+        "games": g.count_of(record.games, "game"),
+        "verdict": verdict,
+    })

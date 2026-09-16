@@ -499,8 +499,8 @@ DEPTH_UNLISTED_TEMPLATES = (
 
 PROJECTION_TEMPLATES = (
     "{favorite} by {margin} over {underdog}, {confidence} to win — {phrase}",
-    "the model makes {favorite} {margin} better than {underdog} and gives them "
-    "{confidence} — {phrase}",
+    "the model makes {favorite} {margin} points better than {underdog}, with a "
+    "{confidence} chance to win — {phrase}",
     "{phrase_cap}: {favorite} by {margin} over {underdog}, {confidence} to win",
 )
 
@@ -512,6 +512,19 @@ MARKET_TEMPLATES = (
 
 # None of these opens on the figure: a sentence beginning with a numeral
 # ("3.1 points of it is pass protection") reads as a table cell, not prose.
+# Sits straight after a projection that differs from the close. The record
+# is stated flat, because the finding behind it is that a large disagreement is
+# where the model is most wrong, not a signal -- and the prose must never let a
+# gap read as an edge.
+DISAGREEMENT_TEMPLATES = (
+    "when the model and the market have been {band} apart, the result has landed "
+    "on the model's side of the line {rate} of the time across {games} — {verdict}",
+    "across {games} held-out games with a gap of {band}, the model's side of the "
+    "line won {rate} of them — {verdict}",
+    "gaps of {band} have gone the model's way {rate} of the time over {games} — "
+    "{verdict}",
+)
+
 DRIVER_TEMPLATES = (
     "{label} is worth {points} of that to {team}",
     "{label} swings {points} of it in {possessive} favor",
@@ -541,6 +554,7 @@ TEMPLATES = {
     "projection": PROJECTION_TEMPLATES,
     "market": MARKET_TEMPLATES,
     "driver": DRIVER_TEMPLATES,
+    "disagreement": DISAGREEMENT_TEMPLATES,
     "depth_listed": DEPTH_LISTED_TEMPLATES,
     "depth_unlisted": DEPTH_UNLISTED_TEMPLATES,
 }

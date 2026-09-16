@@ -139,6 +139,8 @@ BANK_FIELDS = {
     "market": dict(market="TB by 8.5", model="TB by 8.2"),
     "driver": dict(label="pass protection", points="3.1 points", team="CLE",
                    possessive="CLE's"),
+    "disagreement": dict(band="4.5 to 6 points", rate="49.1%", games="169 games",
+                         verdict="a coin flip, short of the 52.4% standard betting prices need"),
     "depth_listed": dict(club="CLE", possessive="CLE's", player="Jerry Jeudy",
                          slot="receivers", slot_cap="Receivers",
                          preposition="at receiver", share="12.0%"),
@@ -403,7 +405,7 @@ def test_a_projection_note_states_the_model_the_market_and_the_record(ledger):
     assert "8.5" in text                      # the closing line
     assert "pass protection" in text          # why
     assert "9.8" in text and "9.6" in text     # the held-out record
-    assert "no better than" in text           # and it does not overclaim
+    assert "worse than" in text               # stated precisely, not softened
 
 
 def test_a_projection_with_no_record_says_so(ledger):
@@ -626,3 +628,42 @@ def test_a_page_never_prints_the_same_sentence_twice(ledger):
         [_row("a", "Two-minute EPA per play", "CLE", -0.067, 31)], "CLE")[0]
     said = [notes.team_sentence(found, ledger) for _ in range(4)]
     assert len(set(said)) == len(said), said
+
+
+@pytest.mark.parametrize("model_error, market_error, verdict", [
+    (9.8, 9.6, "worse than"),        # trails the close: said plainly
+    (9.62, 9.6, "roughly level with"),
+    (9.4, 9.6, "better than"),
+])
+def test_the_backtest_verdict_is_stated_precisely(model_error, market_error, verdict):
+    """"no better than" was softer than the truth when the model trailed the line."""
+    from browns_report.insight import projection as pj
+
+    text = notes.backtest_sentence(pj.Backtest(seasons=(2012, 2025), games=3829,
+                                               margin_error=model_error,
+                                               market_margin_error=market_error))
+    assert verdict in text
+
+
+def test_a_disagreement_carries_its_held_out_record_and_never_reads_as_an_edge(ledger):
+    """Held out, a model-market gap of 4.5 to 6 points landed on the model's side
+    49.1% of the time -- the gap is where the model is most wrong, not a signal."""
+    from browns_report.insight import projection as pj
+
+    record = pj.Disagreement(low=4.5, high=6.0, games=169, model_side_rate=0.491,
+                             model_error=11.3, market_error=10.4)
+    sentence = notes.disagreement_sentence(record, ledger, subject="CLE@TB")
+    assert "4.5 to 6 points" in sentence and "49.1%" in sentence and "169 games" in sentence
+    assert "coin flip" in sentence and "52.4%" in sentence
+    game = _projected(market_margin=8.5, margin=3.9, disagreement=record)
+    text = " ".join(notes.projection_note(game, voice.Ledger()))
+    assert "49.1%" in text
+
+
+def test_a_winning_record_is_still_not_called_proof(ledger):
+    from browns_report.insight import projection as pj
+
+    record = pj.Disagreement(low=6.0, high=None, games=79, model_side_rate=0.56,
+                             model_error=13.3, market_error=11.4)
+    sentence = notes.disagreement_sentence(record, ledger, subject="X@Y")
+    assert "6 or more points" in sentence and "not proof" in sentence
