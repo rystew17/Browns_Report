@@ -39,8 +39,10 @@ from browns_report.metrics.injuries import match_key
 
 # A rank this close to either end is worth remarking on.
 RANK_EDGE = 6
-# A player percentile this far from the middle is worth remarking on.
-PLAYER_EDGE = 80.0
+# A player percentile this far from the middle is worth remarking on. Set at
+# the quartile: a note now sits under each position table rather than six
+# lumped under a club, so the bar can cover the tables without crowding any.
+PLAYER_EDGE = 75.0
 # A unit holding less than this share of its usual snaps is worth remarking on.
 HEALTH_EDGE = 0.95
 # Findings kept per subject, by kind.
@@ -310,8 +312,26 @@ def player_findings(tables, team: str, *, edge: float = PLAYER_EDGE) -> list[Fin
                     label=table["headline"], value=value, kind_of_value=kind,
                     scale="player", percentile=percentile, club=team,
                     detail={"unit": row["unit"], "team": team,
+                            "table": table["key"], "title": table["title"],
                             "status": row.get("status")}))
     return rank_and_trim(found, "player", per_subject=True)
+
+
+def player_findings_by_table(tables, team: str, *, edge: float = PLAYER_EDGE,
+                             per_table: int = 2) -> dict[str, list[Finding]]:
+    """The same findings, grouped under the table each player sits in.
+
+    Six sentences lumped under a club heading make the reader hunt for which
+    table they are about; the same six under their own tables are read where
+    the numbers are.
+    """
+    grouped: dict[str, list[Finding]] = {}
+    for finding in player_findings(tables, team, edge=edge):
+        key = finding.detail.get("table", "")
+        bucket = grouped.setdefault(key, [])
+        if len(bucket) < per_table:
+            bucket.append(finding)
+    return grouped
 
 
 # ---------------------------------------------------------------------------

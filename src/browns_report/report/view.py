@@ -214,6 +214,17 @@ SPECIAL_TEAMS_ROWS = (
     ("special_teams", "punt_inside20_rate", "Punts inside the 20", "pct"),
 )
 
+# The phase table on the Special Teams page, as rows a finding can read. Each
+# is already stated over league average per attempt, so a rank is meaningful.
+SPECIAL_TEAMS_PHASES = (
+    ("special_teams", "fg_epa_oa", "Field goals", "epa2"),
+    ("special_teams", "xp_epa_oa", "Extra points", "epa2"),
+    ("special_teams", "punt_epa_oa", "Punting", "epa2"),
+    ("special_teams", "punt_return_epa_oa", "Punt returns", "epa2"),
+    ("special_teams", "kick_return_epa_oa", "Kick returns", "epa2"),
+    ("special_teams", "kick_coverage_epa_oa", "Kick coverage", "epa2"),
+)
+
 # Unit pages: the offense's figure beside the same figure for the defense.
 UNIT_STATS = ("stats", "Team stats", (
     ("team", "total_yards_per_game", "Total yards per game", "number"),
@@ -762,6 +773,12 @@ def glossary() -> dict[str, str]:
                  f"Variety comes from the phrasings in a band, the shape of the sentence, and a "
                  f"ledger of what the page has already said, so the report works through its whole "
                  f"vocabulary before repeating any of it -- and still renders identically twice.",
+        "contrast": f"A club's best figure set against its worst, which is usually the shape "
+                    f"of a team: it moves the ball and cannot finish, or it goes for it on fourth "
+                    f"down because it has to. Both halves have to be findings in their own right -- "
+                    f"within {findings_mod.RANK_EDGE} of an end of the league -- so a contrast can "
+                    f"never be manufactured out of middling figures, and whatever a contrast has "
+                    f"already said is left out of the notes under the tables below it.",
         "projection": "A projection states the home team's margin, what the market closed at, what "
                       "drives the gap, and how the model has done on games held out of its own "
                       "fitting. The last of those is not optional: a margin with no record behind "

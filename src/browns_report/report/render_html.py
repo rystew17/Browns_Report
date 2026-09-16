@@ -108,7 +108,8 @@ def _disambiguated(rows: list) -> list:
     return out
 
 
-def _notes(game, data, teams, board, profile, player_tables, st_rows, units) -> dict:
+def _notes(game, data, teams, board, profile, player_tables, st_rows,
+           st_phase_rows, units) -> dict:
     """Every written note on the page, from the rows the tables print.
 
     Nothing is generated. `insight.findings` decides what is worth saying --
@@ -155,6 +156,12 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows, units) -> 
         for key, _, rows in units[offense]}
     written["st_notes"] = notes.special_teams_notes(
         findings.special_teams_findings(st_rows, teams), ledger)
+    # Phase totals are never weighted -- a one-game total and a seventeen-game
+    # total do not mix -- so they are read from this season's window, which is
+    # the window the phase table itself prints.
+    written["st_phase_notes"] = notes.special_teams_notes(
+        findings.special_teams_findings(st_phase_rows, teams, window="season"),
+        ledger)
     written["health_notes"] = notes.health_notes(health_found, ledger)
     written["depth_notes"] = notes.depth_notes(
         findings.depth_findings(data.depth_flags, teams, data.unit_health), ledger)
@@ -164,9 +171,10 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows, units) -> 
     written["projection_note"] = notes.projection_note(
         getattr(data, "projection", None), ledger)
     written["player_notes"] = {
-        club: notes.player_notes(
-            findings.player_findings(player_tables[club], club), ledger)
-        for club in teams}
+        (club, key): notes.player_notes(found, ledger)
+        for club in teams
+        for key, found in findings.player_findings_by_table(
+            player_tables[club], club).items()}
     return written
 
 
@@ -181,9 +189,11 @@ def render(bundle, data, *, output_dir: Path) -> Path:
     profile = view.profile_sections(data.windows, teams)
     player_tables = {club: view.player_tables(data, club) for club in teams}
     st_rows = view.rows_for(data.windows, teams, view.SPECIAL_TEAMS_ROWS)
+    st_phase_rows = view.rows_for(data.windows, teams, view.SPECIAL_TEAMS_PHASES)
     units = {offense: view.unit_rows(data.windows, offense, defense)
              for offense, defense in (teams, teams[::-1])}
-    written = _notes(game, data, teams, board, profile, player_tables, st_rows, units)
+    written = _notes(game, data, teams, board, profile, player_tables, st_rows,
+                     st_phase_rows, units)
 
     html = build_environment().get_template("report.html").render(
         bundle=bundle, data=data, game=game, teams=teams,
@@ -202,7 +212,7 @@ def render(bundle, data, *, output_dir: Path) -> Path:
                     *[spec.metric for spec in matchups.UNIT_MATCHUPS], "st_oa_per_game",
                     "pythagorean", "rank", "notes", "projection"],
         profile_keys=["weighted", "shrunk", *view.keys_for(*[specs for _, groups in view.PROFILE_SECTIONS
-                                                   for _, specs in groups]), "rank", "notes"],
+                                                   for _, specs in groups]), "rank", "notes", "contrast"],
         unit_keys=["weighted", "shrunk", *view.keys_for(view.UNIT_STATS[2],
                                               *[specs for _, _, specs in view.UNIT_SECTIONS]),
                    "matchup", "worth", "pass_grid", "run_lanes", "rank", "notes"],
