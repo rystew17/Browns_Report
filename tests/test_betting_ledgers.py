@@ -170,24 +170,39 @@ def _record(rate, games=169):
                                  model_error=11.3, market_error=10.4)
 
 
-def test_the_side_the_model_rates_below_its_price_is_refused_on_that_ground():
-    said = verdict.spread(_record(0.60), break_even=0.519, live=None, p_model=0.304)
-    assert said.label == "No" and "30.4%" in said.reason
-
-
-def test_a_spread_record_below_the_price_is_behind():
-    said = verdict.spread(_record(0.491), break_even=0.528, live=None, p_model=0.696)
-    assert said.action == verdict.BEHIND and "49.1%" in said.reason and "52.8%" in said.reason
+def test_the_verdict_is_made_on_the_record_and_says_so_with_every_number():
+    """The model said 69.6% for CLE +8.5, the price needed 52.8%, and the page
+    said No citing 49.1% -- three numbers with nothing joining them."""
+    model_side = verdict.spread(_record(0.491), break_even=0.528, live=None, p_model=0.696,
+                                model_side=True)
+    assert model_side.action == verdict.BEHIND and model_side.p_record == pytest.approx(0.491)
+    for figure in ("69.6%", "49.1%", "52.8%", "4.5 to 6 points", "169"):
+        assert figure in model_side.reason, figure
+    other = verdict.spread(_record(0.491), break_even=0.519, live=None, p_model=0.304,
+                           model_side=False)
+    assert other.p_record == pytest.approx(0.509) and "50.9%" in other.reason
+    assert "51.9%" in other.reason and other.label == "No"
 
 
 def test_a_held_out_pass_still_waits_for_the_live_record():
     live = lines.LineRecord("spread", games=50, toward=30, away=10, flat=10, mean_points=0.4,
                             side_games=48, side_wins=26)
-    said = verdict.spread(_record(0.56), break_even=0.524, live=live, p_model=0.6)
+    said = verdict.spread(_record(0.56), break_even=0.524, live=live, p_model=0.6, model_side=True)
     assert said.action == verdict.UNMEASURED and "50 of the 200" in said.reason
     enough = lines.LineRecord("spread", games=250, toward=150, away=60, flat=40,
                               mean_points=0.4, side_games=240, side_wins=130)
-    assert verdict.spread(_record(0.56), break_even=0.524, live=enough, p_model=0.6).cleared
+    assert verdict.spread(_record(0.56), break_even=0.524, live=enough, p_model=0.6,
+                          model_side=True).cleared
+
+
+def test_where_the_market_beat_the_model_its_belief_is_the_estimate():
+    said = verdict.market_better(p_model=0.551, p_fair=0.50, break_even=0.524,
+                                 evidence="the closing total missed by 10.51 points a game "
+                                          "against the model's 10.63")
+    assert said.p_record == pytest.approx(0.50) and said.label == "No"
+    assert "55.1%" in said.reason and "50.0%" in said.reason and "52.4%" in said.reason
+    lower = verdict.market_better(p_model=0.449, p_fair=0.50, break_even=0.524, evidence="x")
+    assert " but " not in lower.reason and "even that is below" in lower.reason
 
 
 def test_an_unmeasured_prop_is_never_more_than_not_measured():

@@ -32,55 +32,91 @@ class Verdict:
     action: str
     label: str
     reason: str
+    # The probability the held-out record supports for this side -- the number
+    # the decision is made on, and the one the page shows as "Record says".
+    p_record: float | None = None
 
     @property
     def cleared(self) -> bool:
         return self.action == CLEARS
 
 
-def spread(disagreement, *, break_even: float | None, live, p_model: float | None = None) -> Verdict:
-    """A spread, judged on how gaps this size resolved held out.
+def _band(low: float, high: float | None) -> str:
+    if high is None:
+        return f"{low:g} or more points"
+    if low == 0:
+        return f"less than {high:g} points"
+    return f"{low:g} to {high:g} points"
 
-    The side the model does not favor needs no record to refuse: the model's
-    own number is already below what the price demands.
+
+def spread(disagreement, *, break_even: float | None, live, p_model: float,
+           model_side: bool) -> Verdict:
+    """A spread, judged on what the held-out record says, not the model's number.
+
+    The model's own probability is over-confident exactly where it disagrees
+    with the line: held out, when it disagreed by 4.5 to 6 points its side
+    covered 49.1% of the time, whatever probability it gave. So the decision is
+    made on that record -- the model's side covers at the band's rate, the
+    other side at the rest -- and the reason says so in one sentence, with the
+    model's number, the record and the price side by side. Showing 69.6%
+    against a 52.8% break-even and then refusing on a third figure read as a
+    contradiction.
     """
-    refused = below_price(p_model, break_even)
-    if refused is not None:
-        return refused
     if disagreement is None:
-        return Verdict(UNMEASURED, "No", "There is no held-out record for a gap this size.")
-    needed = break_even if break_even is not None else disagreement.BREAK_EVEN
+        return Verdict(UNMEASURED, "No", f"The model makes this side {p_model:.1%}, but there is "
+                                         f"no held-out record for a gap this size to trust it on.")
     rate = disagreement.model_side_rate
-    if rate < needed:
-        return Verdict(BEHIND, "No",
-                       f"Held out, gaps this size came in on the model's side {rate:.1%} of "
-                       f"the time across {disagreement.games:,} games; this price needs "
-                       f"{needed:.1%}.")
+    p_record = rate if model_side else 1 - rate
+    needed = break_even if break_even is not None else disagreement.BREAK_EVEN
+    band, games = _band(disagreement.low, disagreement.high), f"{disagreement.games:,}"
+    if p_record < needed:
+        if model_side:
+            reason = (f"The model makes this side {p_model:.1%}, but when it has disagreed with "
+                      f"the line by {band}, its side covered only {rate:.1%} of {games} games "
+                      f"held out. That record is the honest estimate, and it is below the "
+                      f"{needed:.1%} this price needs.")
+        else:
+            reason = (f"The model makes this side {p_model:.1%}. Against the model, when it has "
+                      f"disagreed with the line by {band}, this side covered {p_record:.1%} of "
+                      f"{games} games held out: still below the {needed:.1%} this price needs.")
+        return Verdict(BEHIND, "No", reason, p_record)
     if live is None or not live.enough:
-        games = 0 if live is None else live.games
+        played = 0 if live is None else live.games
         return Verdict(UNMEASURED, "Not yet",
-                       f"Held out it cleared the price, but the live closing-line record has "
-                       f"{games} of the 200 games it needs.")
+                       f"Held out, this side covered {p_record:.1%} at gaps of {band}, clear of "
+                       f"the {needed:.1%} the price needs, but the live closing-line record has "
+                       f"{played} of the 200 games it needs.", p_record)
     if (live.toward_rate or 0) <= 0.5:
-        return Verdict(BEHIND, "No", "Live, lines have not moved toward the model more often "
-                                     "than away from it.")
+        return Verdict(BEHIND, "No", "Held out this side clears the price, but live, lines have "
+                                     "not moved toward the model more often than away from it.",
+                       p_record)
     return Verdict(CLEARS, "Clears its record",
-                   "Held out and live, this market has beaten the price. No stake is sized.")
+                   "Held out and live, this market has beaten the price. No stake is sized.",
+                   p_record)
 
 
-def below_price(p_model: float | None, break_even: float | None) -> Verdict | None:
-    """Refuse a side the model itself rates below what its price demands."""
-    if p_model is not None and break_even is not None and p_model < break_even:
-        return Verdict(BEHIND, "No", f"The model makes this side {p_model:.1%}, below the "
-                                     f"{break_even:.1%} the price needs.")
-    return None
+def market_better(*, p_model: float, p_fair: float | None, break_even: float | None,
+                  evidence: str) -> Verdict:
+    """A market where, held out, the book's own belief beat the model's.
 
-
-def behind(reason: str, *, p_model: float | None = None,
-           break_even: float | None = None) -> Verdict:
-    """A measured market the model trails. A side the model rates below its
-    price is refused on that plainer ground first."""
-    return below_price(p_model, break_even) or Verdict(BEHIND, "No", reason)
+    Then the book's belief is the better estimate of this side, and it is below
+    the break-even by the size of the book's margin, so the answer is no for
+    both sides -- said with the model's number, the book's and the price in one
+    sentence.
+    """
+    if p_fair is None or break_even is None:
+        return Verdict(BEHIND, "No", f"The model makes this side {p_model:.1%}, but {evidence}.")
+    if p_model > p_fair:
+        opening = f"The model makes this side {p_model:.1%}, but held out {evidence}, so the "
+        closing = "and it is below"
+    else:
+        # The model is even less keen than the book, so "but" would argue with
+        # nothing; the book's higher figure still falls short.
+        opening = f"The model makes this side only {p_model:.1%}. Held out {evidence}, so the "
+        closing = "and even that is below"
+    return Verdict(BEHIND, "No",
+                   f"{opening}book's {p_fair:.1%} is the better estimate, {closing} the "
+                   f"{break_even:.1%} this price needs.", p_fair)
 
 
 def prop(record) -> Verdict:

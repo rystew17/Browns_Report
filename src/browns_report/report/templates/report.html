@@ -996,16 +996,16 @@
   {{ read([(none, [bet.summary])], label='The verdict') }}
 
   <h3>Game lines</h3>
-  <p class="sub">Prices from nflverse's schedule file as it stood at this build. Model is this report's projection; book's belief is the price with its margin removed; needs is the break-even the price itself demands, margin included.</p>
+  <p class="sub">Prices from nflverse's schedule file as it stood at this build. <b>Model</b> is this report's raw projection. <b>Record says</b> is what the held-out record supports, and it is the number each verdict uses: the model is over-confident exactly where it disagrees with the line, so for a spread it is how often that side covered when the model disagreed by this much, and for totals and moneylines, where the market has been more accurate than the model, it is the book's own belief. <b>Needs</b> is the break-even the price demands, margin included.</p>
   {% if bet.game_rows %}
   <div class="scroll">
     <table class="bet">
-      <thead><tr><th class="l">Selection</th><th class="n">Price</th><th class="n sep lead">Model</th><th class="n">Book's belief</th><th class="n">Needs</th><th class="l sep verdict-col">Verdict</th></tr></thead>
+      <thead><tr><th class="l">Selection</th><th class="n sep">Model</th><th class="n lead">Record says</th><th class="n">Book's belief</th><th class="n">Needs</th><th class="l sep verdict-col">Verdict</th></tr></thead>
       <tbody>
         {% for r in bet.game_rows %}
-        <tr class="has-why"><td class="l metric prose">{{ r.selection }}<small class="sublabel">{{ r.market }}</small></td>
-          <td class="n">{{ fmtv(r.american, 'signed0') }}</td>
-          <td class="n sep lead">{{ fmtv(r.p_model, 'pct') }}</td>
+        <tr class="has-why"><td class="l metric prose">{{ r.selection }}<small class="sublabel">{{ r.market }} · {{ fmtv(r.american, 'signed0') }}</small></td>
+          <td class="n sep">{{ fmtv(r.p_model, 'pct') }}</td>
+          <td class="n lead">{{ fmtv(r.p_record, 'pct') }}</td>
           <td class="n">{{ fmtv(r.p_fair, 'pct') }}</td>
           <td class="n">{{ fmtv(r.break_even, 'pct') }}</td>
           <td class="l sep prose-cell verdict-col"><b>{{ r.verdict.label }}</b><small class="sublabel">{{ r.verdict.reason }}</small></td></tr>

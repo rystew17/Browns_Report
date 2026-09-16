@@ -71,36 +71,42 @@ def game_rows(detail, row, live_spread) -> list[dict]:
     if line is not None and detail.cover_probability is not None and home_odds and away_odds:
         home_cover = detail.cover_probability
         away_cover = 1 - home_cover - (detail.push_probability or 0.0)
-        for side, name, spread in zip(_pair(home_cover, away_cover, home_odds, away_odds),
-                                      (home, away), (-line, line)):
+        favored_home = home_cover >= away_cover
+        for side, name, spread, is_home in zip(_pair(home_cover, away_cover, home_odds, away_odds),
+                                               (home, away), (-line, line), (True, False)):
             side.update(market="Spread", selection=f"{name} {_points(spread)}",
                         verdict=verdict.spread(game.disagreement, break_even=side["break_even"],
-                                               live=live_spread, p_model=side["p_model"]))
+                                               live=live_spread, p_model=side["p_model"],
+                                               model_side=is_home == favored_home))
             out.append(side)
     total_line = _finite(row.get("total_line"))
     over_odds, under_odds = _finite(row.get("over_odds")), _finite(row.get("under_odds"))
     b = detail.backtest
     if total_line is not None and detail.over_probability is not None and over_odds and under_odds:
-        reason = (f"Held out, the model's totals missed by {b.total_error:.2f} points a game "
-                  f"against {b.market_total_error:.2f} for the closing total.")
+        evidence = (f"the closing total missed by {b.market_total_error:.2f} points a game "
+                    f"against the model's {b.total_error:.2f}")
         for side, name in zip(_pair(detail.over_probability, 1 - detail.over_probability,
                                     over_odds, under_odds),
                               (f"Over {total_line:g}", f"Under {total_line:g}")):
             side.update(market="Total", selection=name,
-                        verdict=verdict.behind(reason, p_model=side["p_model"],
-                                               break_even=side["break_even"]))
+                        verdict=verdict.market_better(p_model=side["p_model"], p_fair=side["p_fair"],
+                                                      break_even=side["break_even"],
+                                                      evidence=evidence))
             out.append(side)
     home_ml, away_ml = _finite(row.get("home_moneyline")), _finite(row.get("away_moneyline"))
     if home_ml and away_ml and b.win_log_loss is not None:
-        reason = (f"Held out, the model's win probabilities scored a log-loss of "
-                  f"{b.win_log_loss:.3f} against the market's {b.market_win_log_loss:.3f}; "
-                  f"lower is better.")
+        evidence = (f"the market's win probabilities scored a log-loss of "
+                    f"{b.market_win_log_loss:.3f} against the model's {b.win_log_loss:.3f} "
+                    f"(lower is better)")
         for side, name in zip(_pair(game.win_probability, 1 - game.win_probability,
                                     home_ml, away_ml), (home, away)):
             side.update(market="Moneyline", selection=name,
-                        verdict=verdict.behind(reason, p_model=side["p_model"],
-                                               break_even=side["break_even"]))
+                        verdict=verdict.market_better(p_model=side["p_model"], p_fair=side["p_fair"],
+                                                      break_even=side["break_even"],
+                                                      evidence=evidence))
             out.append(side)
+    for side in out:
+        side["p_record"] = side["verdict"].p_record
     return out
 
 
