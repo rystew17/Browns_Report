@@ -3,6 +3,9 @@
     browns-report pull [--seasons 2025 2026] [--datasets pbp snap_counts ...]
     browns-report snapshot [--date today|YYYY-MM-DD]
     browns-report bundle [--date today|YYYY-MM-DD] [--game-id ID] [--as-of ISO] [--no-live]
+    browns-report build [--date today|YYYY-MM-DD] [--game-id ID] [--as-of ISO] [--no-live]
+    browns-report props [--date today|YYYY-MM-DD]     take a props snapshot, if the budget allows
+    browns-report serve [--host 127.0.0.1] [--port 8765]
 """
 
 from __future__ import annotations
@@ -105,6 +108,10 @@ def cmd_build(args: argparse.Namespace) -> int:
     from browns_report.report.render_html import render
 
     settings = load_settings()
+    # One line per stage, flushed: the app relays these to a phone, and a build
+    # that prints nothing for a minute reads as a build that has hung.
+    step = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
+    step("gathering sources ...")
     try:
         bundle = build_bundle(
             settings, on=_parse_date(args.date), game_id=args.game_id,
@@ -113,10 +120,13 @@ def cmd_build(args: argparse.Namespace) -> int:
     except LookupError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    step(f"{bundle.game.label}, week {bundle.game.week}: team and unit metrics ...")
     data = team_report.build(bundle)
     from browns_report.projections.attach import attach
 
+    step("projections: game and players ...")
     projection_warnings = attach(settings, bundle, data)
+    step("betting page and ledgers ...")
     from browns_report.betting.attach import attach as attach_betting
     from browns_report.ingest.corpus import Corpus
 
@@ -124,6 +134,7 @@ def cmd_build(args: argparse.Namespace) -> int:
                                           corpus=Corpus(settings.data_dir / "corpus"))
     for note in getattr(getattr(data, "betting", None), "notes", []):
         print(f"  {note}", file=sys.stderr)
+    step("rendering ...")
     path = render(bundle, data, output_dir=settings.output_dir)
     g = bundle.game
     print(f"{g.label} · week {g.week} · as of {bundle.as_of.isoformat()} · live={bundle.live}",
@@ -131,6 +142,38 @@ def cmd_build(args: argparse.Namespace) -> int:
     for warning in [*bundle.warnings, *projection_warnings]:
         print(f"  warning: {warning}", file=sys.stderr)
     print(path)
+    return 0
+
+
+def cmd_props(args: argparse.Namespace) -> int:
+    """A props snapshot on its own, ahead of a build.
+
+    The closing slot runs this first: it takes seconds, where a build takes
+    minutes, and the snapshot has to land before kickoff. Every guardrail in
+    `odds.budget` still applies.
+    """
+    from browns_report.ingest import boundaries
+    from browns_report.ingest.corpus import Corpus
+    from browns_report.ingest.game import find_game
+    from browns_report.odds.capture import capture
+
+    settings = load_settings()
+    corpus = Corpus(settings.data_dir / "corpus")
+    schedule = boundaries.with_kickoffs(corpus.read("schedules"))
+    try:
+        game = find_game(schedule, team=TEAM_ABBR, on=_parse_date(args.date))
+    except LookupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    result = capture(settings, game)
+    print(f"{game.label} · week {game.week} · props: {result.note}", file=sys.stderr)
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    from browns_report.app.main import serve
+
+    serve(host=args.host, port=args.port)
     return 0
 
 
@@ -170,6 +213,15 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--no-live", action="store_true",
                        help="skip snapshots, ESPN summary and forecast")
     build.set_defaults(func=cmd_build)
+
+    props = sub.add_parser("props", help="take a props snapshot for the next game, if allowed")
+    props.add_argument("--date", default="today")
+    props.set_defaults(func=cmd_props)
+
+    serve = sub.add_parser("serve", help="run the web app")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)

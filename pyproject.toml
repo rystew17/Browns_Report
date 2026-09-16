@@ -37,7 +37,7 @@ dependencies = [
 # We read the same release files it reads, through our own fetch.
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "httpx>=0.27"]
 
 [project.scripts]
 browns-report = "browns_report.cli:main"

@@ -900,3 +900,71 @@ phone each verdict's reason takes a full-width row under its prices.
 
 Nothing in this stage has seen real prop prices yet: the key needs adding to
 .env. Everything else waits on the ledgers filling.
+
+## Stage 9 -- app, schedule and deploy (built; not yet deployed)
+
+Decisions (user, 2026-09-16): link behind a token like the Guardians app;
+scheduled builds **only** Friday evening and a closing snapshot ~15 minutes
+before kickoff; no notifications.
+
+### App (`app/main.py`, `app/index.html`, `app/schedule.py`)
+
+* Token middleware as guards-report: `?k=` sets a year-long `browns_token`
+  cookie; header `x-access-token` for the scheduler. Unset token = open (laptop).
+* Page: next game with both slots and their runs, Build now (live build, SSE
+  progress, one build at a time), report list, credit budget.
+* `POST /api/tick` (Cloud Scheduler, every 15 min 8am-midnight ET): finds the
+  next game, asks `schedule.due`, runs the slot and **holds the request open
+  until it ends** -- on Cloud Run the in-flight request is what keeps the
+  instance and the build alive.
+* Slots: evening opens 19:00 ET on the Friday before (Sat/Sun/Mon games) or the
+  evening before (Tue-Fri games), closes 2h before kickoff (a missed Friday
+  catches up Saturday). Close is kickoff-25 to kickoff-5: every 15-minute tick
+  cadence lands in it. Each slot runs once per game; a run left "started" (a
+  killed container) retries after 45 minutes. Log: `data/schedule/runs.jsonl`.
+* Close runs `props` (seconds) **before** `build` (minutes), so a slow build
+  cannot push the snapshot past kickoff; if a manual build is running, the close
+  tick still takes the snapshot alone.
+* CLI: `browns-report props` (snapshot only, all guardrails), `serve`. `build`
+  now prints a line per stage so a phone does not watch a blank log.
+
+Verified locally in the browser pane: status page at phone width, Build now ran
+a real live build end to end (~35 s) and opened the report, a real tick call
+returned `{"ran": null}` on a Wednesday.
+
+### Deploy (`Dockerfile`, `scripts/deploy.cmd|.sh`, `scripts/seed_bucket.cmd`)
+
+* **Private bucket of its own, not the Guardians bucket.** Checked 2026-09-16
+  with application-default credentials: `guards-report-ham-and-frank` grants
+  `roles/storage.objectViewer` to `allUsers`. A Browns report stored there
+  would be readable at a storage.googleapis.com URL without the token. The
+  deploy creates `browns-report-<project>` with uniform access and public
+  access prevention, refuses to deploy if allUsers can read it, and grants the
+  default compute service account objectAdmin. The Guardians bucket was not
+  changed (its public read may be intentional for its share links).
+* **Request-based CPU billing (`--cpu-throttling`), unlike guards-report.**
+  With always-on CPU a 15-minute tick keeps the instance warm forever: 2 vCPU +
+  4 GiB all month is ~$100. Every build here runs inside an open request (the
+  tick's own, or the phone's event stream), which is when CPU is allocated.
+  Expected cost is a few dollars a month of tick cold starts.
+* `--max-instances 1` so the in-process one-build lock holds; 4 GiB memory and
+  3600 s timeout carried over from guards-report's measured failures. Scheduler
+  attempt deadline 1800 s (the maximum): a scheduled build must finish in 30
+  minutes -- unmeasured on Cloud Run for this report.
+* The bucket holds the corpus, caches, snapshots, odds logs, ledgers, run log
+  and reports (`DATA_DIR=/gcs/data`, `OUTPUT_DIR=/gcs/out`), so the credit
+  guardrails survive restarts. `seed_bucket.cmd` rsyncs local `data/` up once
+  so the first cloud build does not re-download 340 MB.
+* Wheel checked: `app/index.html` and `report/templates/report.html` ship.
+
+### To deploy (the user's steps; gcloud is not logged in on this machine)
+
+1. `gcloud auth login`
+2. `.env` in this repo: `GCP_PROJECT=ham-and-frank-67`, `ODDS_API_KEY=...`
+   (optionally `ACCESS_TOKEN=...`; otherwise one is generated and printed).
+3. `scripts\deploy.cmd` (enable `cloudscheduler.googleapis.com` if it asks).
+4. `scripts\seed_bucket.cmd`
+5. Bookmark the printed `.../?k=<token>` link.
+
+Unverified until deployed: build time and memory through the bucket mount on
+Cloud Run, and that request-based CPU keeps a phone-started build running.
