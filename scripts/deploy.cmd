@@ -86,11 +86,19 @@ if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
 
 REM ---------------------------------------------------------------- token
 if not defined TOKEN (
-  for /f "usebackq delims=" %%T in (`".venv\Scripts\python.exe" -c "import secrets; print(secrets.token_urlsafe(24))"`) do set "TOKEN=%%T"
+  REM No quotes around the interpreter: a quoted command inside usebackq backticks
+  REM was mangled by cmd ("'.venv\Scripts\python.exe" -c "import' is not recognized"),
+  REM the token came back empty, and the first deploy went up with no token at all.
+  for /f "delims=" %%T in ('.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(24))"') do set "TOKEN=%%T"
   echo Generated an access token. Add this line to .env so the next deploy keeps it:
   echo.
   echo     ACCESS_TOKEN=!TOKEN!
   echo.
+)
+
+if not defined TOKEN (
+  echo Could not generate an access token. Refusing to deploy a service anyone could use.
+  exit /b 1
 )
 
 REM ---------------------------------------------------------------- service

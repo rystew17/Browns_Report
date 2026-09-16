@@ -53,6 +53,10 @@ if [[ -z "${TOKEN}" ]]; then
   echo
 fi
 
+if [[ ${#TOKEN} -lt 20 ]]; then
+  echo "No usable access token. Refusing to deploy a service anyone could use." >&2; exit 1
+fi
+
 echo "Deploying ${SERVICE} to ${REGION} in ${PROJECT}, bucket ${BUCKET} ..."
 gcloud run deploy "${SERVICE}" \
   --source . \
