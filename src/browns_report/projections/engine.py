@@ -14,7 +14,7 @@ make every probability overconfident.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -85,6 +85,9 @@ class Projection:
     over_probability: float | None = None       # over the market total
     total_interval: tuple[float, float] | None = None
     disagreement_table: tuple[contract.Disagreement, ...] = ()
+    # Every earlier game's held-out projection: the player model reads its
+    # implied team points and margin as context, never the market's.
+    held_out: pd.DataFrame | None = field(default=None, repr=False)
 
 
 def _interval(margins: dist_mod.MarginDistribution, mu: float, share: float) -> tuple[float, float]:
@@ -188,6 +191,7 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         cover_probability=cover, push_probability=push, over_probability=over,
         total_interval=(projected_total - spread_of_total, projected_total + spread_of_total),
         disagreement_table=disagreement_table(held_out),
+        held_out=held_out,
     )
 
 

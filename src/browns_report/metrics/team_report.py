@@ -103,6 +103,10 @@ class TeamReportData:
     projection: object | None = None
     projection_detail: object | None = None
     projection_provenance: list = field(default_factory=list)
+    # Player medians, ranges and touchdown chances for the offensive cards,
+    # and how that model has done held out.
+    player_projections: list = field(default_factory=list)
+    player_backtest: object | None = None
 
 
 def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:

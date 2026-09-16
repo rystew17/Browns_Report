@@ -162,6 +162,9 @@
      the track wider than the page. */
   .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-3); margin:var(--sp-2) 0; }
   @media (max-width:760px) { .pair { grid-template-columns:1fr; } }
+  /* Six columns of median-and-range per club need more than half of a laptop
+     screen; side by side they scrolled at 800px. */
+  @media (max-width:1000px) { .pair.stack-early { grid-template-columns:1fr; } }
   .grid td { text-align:center; font-variant-numeric:tabular-nums; min-width:5.5rem; }
   .grid td small { display:block; font-size:.68rem; color:var(--faint); }
   .g-pos { background:var(--good-bg); } .g-neg { background:var(--bad-bg); }
@@ -831,6 +834,38 @@
     </div>
   </div>
 
+  {% if data.player_projections %}
+  {% macro whole(v) %}{{ ('%.0f'|format(v|round + 0))|replace('-', '−') }}{% endmacro %}
+  {% macro pcell(pl, key) %}{% set m = pl.markets.get(key) %}{% if m %}<td class="n">{{ whole(m.median) }}<small class="sublabel">{{ whole(m.low) }}–{{ whole(m.high) }}</small></td>{% else %}<td class="n">–</td>{% endif %}{% endmacro %}
+  <h2 class="section">Players</h2>
+  <p class="sub">The median for each offensive player on the cards, with the range that held 80% of games like it. Built from each player's own recent games and role, this game's projected score and margin from the model above, and what the defense has allowed to his position. Never from the market.</p>
+  {% if player_projection_note %}
+  <div class="note">
+    {% for paragraph in player_projection_note %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="pair stack-early">
+    {% for club in [game.away, game.home] %}
+    {% set mine = data.player_projections|selectattr('team', 'equalto', club)|list %}
+    {% if mine %}
+    <div class="scroll">
+      <div class="caption {{ tcls(club) }}">{{ club }}</div>
+      <table>
+        <thead><tr><th class="l">Player</th><th class="n">Pass yds</th><th class="n">Rush yds</th><th class="n">Rec yds</th><th class="n">Catches</th><th class="n">TD</th></tr></thead>
+        <tbody>
+          {% for pl in mine %}
+          <tr><td class="l metric prose">{{ pl.player }}<small class="sublabel">{{ pl.position }}{% if pl.status %} · {{ pl.status|lower }}{% endif %}</small></td>
+            {{ pcell(pl, 'passing_yards') }}{{ pcell(pl, 'rushing_yards') }}{{ pcell(pl, 'receiving_yards') }}{{ pcell(pl, 'receptions') }}
+            <td class="n">{{ fmtv(pl.touchdown, 'pct0') if pl.touchdown is not none else '–' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <h2 class="section">How the model has done</h2>
   <p class="sub">Every figure below is out of sample: each season is projected by a model fitted only on the seasons before it, and scored with probability settings fitted only on those seasons' held-out errors. {{ b.games|integer }} games, {{ b.first_season }} to {{ b.last_season }}.</p>
   <div class="scroll">
@@ -897,6 +932,45 @@
       </tbody>
     </table>
   </div>
+  {% set pb = data.player_backtest %}
+  {% if pb %}
+  <h3>How the player model has done</h3>
+  <p class="sub">Each season from {{ pb.first_season }} to {{ pb.last_season }} projected by models fitted only on the seasons before it, for players with a regular role. The bar is the player's own recent average, weighted toward his latest games.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Held out</th><th class="n">Games</th><th class="n sep lead">Model error</th><th class="n">Recent average</th><th class="n">Gain</th><th class="n sep">In 80% range</th></tr></thead>
+      <tbody>
+        {% for m in pb.markets %}
+        <tr><td class="l metric prose">{{ m.label }}</td><td class="n">{{ m.games|integer }}</td>
+          <td class="n sep lead">{{ '%.2f'|format(m.error) if m.unit != 'yards' else '%.1f'|format(m.error) }}</td>
+          <td class="n">{{ '%.2f'|format(m.baseline_error) if m.unit != 'yards' else '%.1f'|format(m.baseline_error) }}</td>
+          <td class="n">{{ fmtv(m.improvement, 'pct') }}</td>
+          <td class="n sep">{{ fmtv(m.interval_coverage, 'pct') }}</td></tr>
+        {% endfor %}
+        {% if pb.touchdown %}
+        <tr><td class="l metric prose">Anytime touchdown<small class="sublabel">log-loss; the bar is each position's scoring rate</small></td><td class="n">{{ pb.touchdown.games|integer }}</td>
+          <td class="n sep lead">{{ '%.3f'|format(pb.touchdown.log_loss) }}</td>
+          <td class="n">{{ '%.3f'|format(pb.touchdown.baseline_log_loss) }}</td>
+          <td class="n">{{ fmtv(1 - pb.touchdown.log_loss / pb.touchdown.baseline_log_loss, 'pct') }}</td>
+          <td class="n sep">–</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% if pb.touchdown %}
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Touchdown chances, held out, by tenth</th><th class="n sep lead">Projected</th><th class="n">Scored</th></tr></thead>
+      <tbody>
+        {% for pair in pb.touchdown.calibration %}
+        <tr><td class="l metric">{{ ['Lowest', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', 'Highest'][loop.index0] if pb.touchdown.calibration|length == 10 else loop.index }}</td>
+          <td class="n sep lead">{{ fmtv(pair[0], 'pct0') }}</td><td class="n">{{ fmtv(pair[1], 'pct0') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
   {% else %}
   <p class="sub">No projection could be built for this game.</p>
   {% endif %}

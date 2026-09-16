@@ -345,3 +345,30 @@ def test_projections_page(rendered):
 
     # The data behind it is listed with the rest of the sources.
     assert any("pbp" in str(row) for row in data.projection_provenance)
+
+
+def test_player_projections_page(rendered):
+    """The player figures printed are the ones projected, for the card players
+    not ruled out, beside a held-out record that only uses earlier seasons."""
+    _, data, html, _ = rendered
+    assert data.projection_warnings == []
+    page = re.search(r'<section class="page" id="pproj".*?</section>', html, re.S).group(0)
+    projected = data.player_projections
+    assert projected, "no player projections"
+    ruled_out = {card.gsis_id for cards in data.cards.values() for card in cards
+                 if card.status in ("Out", "Injured Reserve")}
+    assert not ruled_out & {p.gsis_id for p in projected}
+    for player in projected:
+        assert player.player in page
+        for market in player.markets.values():
+            assert market.low <= market.median <= market.high
+            assert f"{round(market.median) + 0:.0f}".replace("-", "−") in page
+    backtest = data.player_backtest
+    assert backtest is not None and backtest.last_season == data.projection.backtest.seasons[1]
+    for score in backtest.markets:
+        # The model has to beat a player's own recent average to be printed as
+        # a gain, and the page says by how much.
+        assert score.error < score.baseline_error
+        assert fmt.pct(score.improvement) in page
+    note = " ".join(_note_sentences(page))
+    assert "recent average" in note and "mostly noise" in note

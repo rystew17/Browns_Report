@@ -747,8 +747,79 @@ computed one. `test_browns_club_site_parses` skips when clevelandbrowns.com
 is between weekly reports (injury-report shell present, no tables, seen
 Wednesday 9am ET); a redesign that drops the shell still fails.
 
-### Still to do in Stage 7
+## Stage 7 -- player projections
 
-Player props (the roadmap puts them here). Anything betting-facing is Stage 8.
-Rest, travel and weather beyond indoor and wind have not been tested as
-features.
+`projections/players.py`: passing, rushing and receiving yards, receptions,
+anytime touchdown, for the offensive card players not ruled out. Wired
+through `attach` (after the game projection, whose held-out margins and totals
+are the player model's game context -- never the market) and printed as a
+Players section and a held-out record on the Projections page.
+
+### What the data said
+
+* **Box scores from pbp reproduce nflverse `stats_player_week`** exactly for
+  attempts, completions, targets, receptions, carries and TDs; yards 99.7%
+  (laterals). **Who played comes from snap counts** (pulled 2013-2022 this
+  session; 2012 is empty upstream), so a player on the field with no touches
+  is a zero. PFR id -> GSIS id via `players` loses ~0.2% a season.
+* **A single player-game is mostly noise.** Held out 2016-2025, against the
+  player's own unshrunk 16-game weighted average:
+
+  | Market | Games | Model median MAE | Recent average | Gain | In 80% range |
+  |---|---|---|---|---|---|
+  | Passing yards | 5,456 | 64.4 | 66.6 | 3.3% | 80.3% |
+  | Rushing yards | 11,840 | 19.2 | 19.9 | 3.6% | 78.8% |
+  | Receiving yards | 31,697 | 20.9 | 21.8 | 4.2% | 79.8% |
+  | Receptions | 31,697 | 1.54 | 1.60 | 3.8% | 89.7% (whole-number ranges, both ends) |
+  | Anytime TD log-loss | 31,697 | 0.526 | 0.553 position rate | 4.9% | |
+
+* Biggest single gain: **aim at the median** (quantile regression), not the
+  mean. Then last game's snap share, implied team points and margin (trailing
+  teams throw ~2.5 yds more per point), opponent allowance by position group.
+  Usage x efficiency adds a little beside a recency average; neither beats the
+  other. No props history is free, so the bar is the recent average, not a line.
+* **Quantile regression is calibrated** out of sample (receiving 10.6/25.2/
+  49.4/74.8/90.4% at the 10/25/50/75/90 lines). Fitted by a smoothed pinball
+  loss in scipy (matches statsmodels to three decimals of MAE; statsmodels is
+  not a declared dependency).
+* **TD**: logistic on logit recent scoring rate, log red-zone opportunities
+  (inside the 10), log touches, snap share, implied points, position. Top
+  decile runs ~4 points under what happened (46% vs 50%); the page prints the
+  calibration table.
+
+### Bugs caught on the way
+
+* **Leak**: yards-per-target was shrunk toward a league rate over all finished
+  games. The leak test (rewrite one mid-season week, assert no earlier feature
+  moves) failed; rates now come from earlier seasons only
+  (`earlier_seasons_rate`).
+* Receptions fitted directly: 80% range held 71%. Fixed by jittering the count
+  (Machado-Santos Silva) -- then the tails were still pulled in (10th pct held
+  16%) because the loss smoothing width was a fixed 1 unit; it now scales
+  with the outcome's spread.
+* A floor at zero pushed rushing's 10th percentile off (13% below); only
+  receiving yards keeps a zero floor (a -1 median for a blocking TE was a
+  linear fit extrapolating).
+* One-game rookies leaned entirely on one game: shrink toward the position's
+  output at the player's snap share, weighted as 2 games (tested 2/4/8; 2 cut
+  short-history receiving MAE 21.0 -> 20.4, rushing 18.8 -> 18.1).
+* The baseline briefly read the *shrunk* level, flattering the model; it is
+  the raw recent average again.
+* Card status can be NaN, not None: crashed the week-1 build on `|lower`.
+
+### Cost
+
+About 10 s per build once warm (box scores cached per pbp sha in
+`data/derived/box_*.parquet`; the 200-fit backtest cached as
+`player_backtest_<key>.json`, keyed on MODEL_VERSION, span, and the finished
+rows -- bump MODEL_VERSION when a feature or fit changes).
+
+### Layout
+
+Two club tables side by side only above 1000px (`.pair.stack-early`); the
+calibration table is one row per tenth. Zero table scroll at 1280, 800 and 375.
+
+### Still open
+
+Rest, travel and weather beyond indoor and wind are untested as game-model
+features. Anything betting-facing (prop lines, edges, CLV) is Stage 8.

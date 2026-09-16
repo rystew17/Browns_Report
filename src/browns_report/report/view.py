@@ -649,7 +649,7 @@ def page_glossary_keys() -> dict[str, list[str]]:
                         "depth_vs_usage", "notes"],
         "player_keys": ["cards", "player_sources", "percentile", "notes"],
         "proj_keys": ["projection", "margin_elo", "qb_rating", "key_numbers", "backtest",
-                      "disagreement"],
+                      "disagreement", "player_projection", "anytime_td"],
     }
 
 
@@ -868,6 +868,25 @@ def glossary() -> dict[str, str]:
             f"{projection_contract.Disagreement.BREAK_EVEN:.1%} of results, so a gap is not an edge. "
             f"The record is measured against closing lines; this game's gap is against the line "
             f"as it stood at the build, which can still move before kickoff."),
+        "player_projection": (
+            "A player's median and the range that held 80% of games like it, from a quantile "
+            "regression on his recent games (weighted toward the latest), his snap share, his share "
+            "of team targets or carries times team volume and his yards per opportunity, this game's "
+            "implied team points and projected margin from the game model, and what the opponent "
+            "has allowed to his position. A player with little history is pulled toward what his "
+            "position produces at his snap share. Receptions are a count, so they are fitted on "
+            "the count plus a random fraction, which keeps whole-number ranges honest; a range of "
+            "whole catches includes both ends, so it holds about 90% of games rather than 80%. "
+            "Held out, "
+            "the medians beat a player's own recent average by only 3-4%: a single game is mostly "
+            "noise, which is why every range is wide. A questionable player is projected as if "
+            "active."),
+        "anytime_td": (
+            "The chance a running back, receiver or tight end scores a rushing or receiving "
+            "touchdown, from a logistic fit on his recent scoring rate, red-zone opportunities "
+            "(targets and carries inside the 10), touches, snap share and implied team points. "
+            "The calibration table shows every held-out game sorted into tenths by projected "
+            "chance, beside how often those players scored."),
         "projection": "A projection states the home team's margin, the market's line at the build, what "
                       "drives the gap, and how the model has done on games held out of its own "
                       "fitting. The last of those is not optional: a margin with no record behind "

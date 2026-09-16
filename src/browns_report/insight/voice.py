@@ -536,6 +536,25 @@ DISAGREEMENT_TEMPLATES = (
     "{verdict}",
 )
 
+# Player projections. A median alone reads as a promise, so every one of these
+# carries its range; none uses a pronoun for the player.
+PASSER_TEMPLATES = (
+    "{player} projects to {median} passing yards at the median, {low} to {high} in "
+    "80% of games",
+    "the passing median for {player} is {median} yards, with 80% of games between "
+    "{low} and {high}",
+    "{possessive} passing yards center on {median}, from {low} to {high} in 80% of games",
+)
+
+SCORER_TEMPLATES = (
+    "{player} is {club_possessive} likeliest scorer at {chance}, with {median} {stat} at "
+    "the median ({low} to {high})",
+    "the likeliest {club} touchdown is {player}: {chance} to score, and {median} {stat} "
+    "at the median",
+    "at {chance} to score, {player} leads {club_possessive} touchdown chances; the "
+    "{stat_compound} median is {median}, {low} to {high} in 80% of games",
+)
+
 DRIVER_TEMPLATES = (
     "{label} is worth {points} of that to {team}",
     "{label} swings {points} of it in {possessive} favor",
@@ -565,6 +584,8 @@ TEMPLATES = {
     "projection": PROJECTION_TEMPLATES,
     "market": MARKET_TEMPLATES,
     "driver": DRIVER_TEMPLATES,
+    "passer": PASSER_TEMPLATES,
+    "scorer": SCORER_TEMPLATES,
     "market_sides": MARKET_SIDES_TEMPLATES,
     "disagreement": DISAGREEMENT_TEMPLATES,
     "depth_listed": DEPTH_LISTED_TEMPLATES,

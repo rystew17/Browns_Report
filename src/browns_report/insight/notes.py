@@ -570,3 +570,86 @@ def disagreement_sentence(record, ledger: voice.Ledger, *, subject: str) -> str:
         "games": g.count_of(record.games, "game"),
         "verdict": verdict,
     })
+
+
+# ---------------------------------------------------------------------------
+# Player projections
+# ---------------------------------------------------------------------------
+
+# The yardage a scorer's sentence quotes, by position.
+SCORER_STAT = {"RB": "rushing_yards", "WR": "receiving_yards", "TE": "receiving_yards"}
+
+
+def _yards(value: float) -> str:
+    text = f"{value:.0f}"
+    return "0" if text == "-0" else text
+
+
+def player_projection_note(projections, backtest, ledger: voice.Ledger, *,
+                           teams: tuple[str, str]) -> list[str]:
+    """Each club's passer and likeliest scorer, then how far to trust them.
+
+    Written from the projection objects the table prints, so the prose and the
+    table cannot disagree. The held-out record closes the note, as it does the
+    game note: a player's single game is mostly noise, and the reader meets
+    that before acting on a median.
+    """
+    projections = list(projections or [])
+    if not projections:
+        return []
+    parts: list[str] = []
+    for club in teams:
+        mine = [p for p in projections if p.team == club]
+        said = []
+        passer = next((p for p in mine if "passing_yards" in p.markets), None)
+        if passer is not None:
+            m = passer.markets["passing_yards"]
+            said.append(_render("passer", ledger, subject=passer.player, aspect="passer",
+                                fields={"player": passer.player,
+                                        "possessive": g.possessive(passer.player),
+                                        "median": _yards(m.median), "low": _yards(m.low),
+                                        "high": _yards(m.high)}))
+        scorers = [p for p in mine if p.touchdown is not None
+                   and SCORER_STAT.get(p.position) in p.markets]
+        if scorers:
+            scorer = max(scorers, key=lambda p: p.touchdown)
+            m = scorer.markets[SCORER_STAT[scorer.position]]
+            said.append(_render("scorer", ledger, subject=scorer.player, aspect="scorer",
+                                fields={"player": scorer.player, "club": club,
+                                        "club_possessive": g.possessive(club),
+                                        "chance": fmt.pct(scorer.touchdown, 0),
+                                        "stat": m.label.lower(),
+                                        "stat_compound": m.label.lower().replace(" ", "-"),
+                                        "median": _yards(m.median), "low": _yards(m.low),
+                                        "high": _yards(m.high)}))
+        if said:
+            parts.append(g.join_sentences(said))
+
+    uncertain = [f"{p.player} ({p.status.lower()})" for p in projections
+                 if p.status and p.status not in ("Out", "Injured Reserve")]
+    if uncertain:
+        verb = "is" if len(uncertain) == 1 else "are"
+        parts.append(g.sentence(f"{g.oxford(uncertain)} {verb} projected as if active"))
+    record = backtest_players_sentence(backtest)
+    if record:
+        parts.append(record)
+        parts.append(g.sentence("A single game is mostly noise, and every range here is wide "
+                                "for that reason"))
+    return parts
+
+
+def backtest_players_sentence(backtest) -> str:
+    """The receiving-yards record, the market with the most games behind it."""
+    if backtest is None:
+        return g.sentence("These player figures have no held-out record yet, so read them "
+                          "as a description of each role rather than as a forecast")
+    scores = {m.market: m for m in backtest.markets}
+    score = scores.get("receiving_yards") or next(iter(scores.values()), None)
+    if score is None:
+        return ""
+    unit = "yards" if score.unit == "yards" else score.unit
+    digits = 1 if score.unit == "yards" else 2
+    return g.sentence(
+        f"Held out over {backtest.first_season}-{backtest.last_season}, the "
+        f"{score.label.lower().replace(' ', '-')} median missed by {score.error:.{digits}f} "
+        f"{unit} a game, against {score.baseline_error:.{digits}f} for a player's recent average")

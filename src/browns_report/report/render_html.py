@@ -195,6 +195,9 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows,
     # `insight.projection`.
     written["projection_note"] = notes.projection_note(
         getattr(data, "projection", None), ledger)
+    written["player_projection_note"] = notes.player_projection_note(
+        getattr(data, "player_projections", []), getattr(data, "player_backtest", None),
+        ledger, teams=teams)
     written["player_notes"] = {
         (club, key): notes.player_notes(found, ledger)
         for club in teams
