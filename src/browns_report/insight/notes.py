@@ -187,20 +187,31 @@ def health_sentence(finding: Finding, ledger: voice.Ledger) -> str:
                    })
 
 
-def special_teams_sentence(finding: Finding, ledger: voice.Ledger) -> str:
+def special_teams_sentence(finding: Finding, ledger: voice.Ledger, *,
+                           season: int | None = None) -> str:
     phase = PHASE_NAMES.get(finding.aspect, g.lower_first(finding.label))
     phrase = ledger.describe(finding.scale or "unit_rank", finding.reading,
                              subject=finding.subject, aspect=finding.aspect)
     # Only the all-phases figure is a per-game margin over average; the rest
     # are rates, and saying "35.8% a game over average" of one was false.
-    bank = ("special_teams_margin" if finding.scale == "special_teams"
-            else "special_teams_rate")
+    window = finding.detail.get("window", "blend")
+    if finding.scale == "special_teams":
+        bank = "special_teams_margin"
+    elif window == "blend":
+        bank = "special_teams_rate"
+    else:
+        # A raw phase total names the span it rests on, because it is neither
+        # weighted across seasons nor shrunk by its own sample.
+        bank = "special_teams_phase"
+    when = {"season": "this season"}.get(window, f"over {season - 1}" if season else "")
     return _render(bank, ledger, subject=finding.subject,
                    aspect=finding.aspect, fields={
                        "club": finding.club,
                        "possessive": g.possessive(finding.club),
                        "phase": phase,
                        "phase_cap": phase[:1].upper() + phase[1:],
+                       "when": when,
+                       "when_cap": when[:1].upper() + when[1:],
                        # Agrees with the phase, never with the club: "TB are
                        # 3rd in special teams" was on the page.
                        "verb": g.verb(phase, "is", "are"),
@@ -331,8 +342,10 @@ def depth_notes(findings, ledger: voice.Ledger) -> list[str]:
     return [depth_sentence(finding, ledger) for finding in findings]
 
 
-def special_teams_notes(findings, ledger: voice.Ledger) -> list[str]:
-    return [special_teams_sentence(finding, ledger) for finding in findings]
+def special_teams_notes(findings, ledger: voice.Ledger, *,
+                        season: int | None = None) -> list[str]:
+    return [special_teams_sentence(finding, ledger, season=season)
+            for finding in findings]
 
 
 def sample_sentence(*, game, played: dict[str, int], teams: Iterable[str]) -> str:

@@ -384,6 +384,10 @@ def player_findings_by_table(tables, team: str, *, edge: float = PLAYER_EDGE,
 # The one special-teams row that is stated per game, so a margin scale can
 # read it directly rather than through its rank.
 PER_GAME_MARGIN = "st_oa_per_game"
+# Games a club needs before one of its kicking phases is worth a sentence.
+# Phase totals are raw -- never weighted, never shrunk -- so "1st in kick
+# returns" off a single game is the noise the rest of this module refuses.
+MIN_PHASE_GAMES = 4
 
 
 def special_teams_findings(rows, teams: Iterable[str], *, window: str = "blend",
@@ -409,7 +413,8 @@ def special_teams_findings(rows, teams: Iterable[str], *, window: str = "blend",
                 label=row.label, value=cell.value, kind_of_value=row.kind,
                 scale="special_teams" if per_game else "unit_rank",
                 band_value=cell.value if per_game else None,
-                rank=cell.rank, teams=cell.teams, club=team))
+                rank=cell.rank, teams=cell.teams, club=team,
+                detail={"window": window}))
     return rank_and_trim(found, "special_teams", per_subject=True)
 
 

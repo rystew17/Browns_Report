@@ -514,3 +514,21 @@ three, each a properly summed ratio rather than a mean of per-game rates.
   the past tense. "Over 2025, CLE's defense **is** edging forward" reached the
   page, as did "a little worse **lately** over 2025"; the TREND phrasings are
   now tense-neutral and a test rejects any that anchors itself in time.
+
+## The kicking phases are season totals
+
+`blend.TOTAL_COLUMNS` keeps the per-phase figures out of the weighting
+because a one-game total and a seventeen-game total do not mix. Two bugs
+followed from forgetting that when the phase notes were added:
+
+* The first draft said "+3.13 a game against average" of a **season total**.
+* It read the current season, so in week 2 it announced "CLE's kick returns
+  are 1st" off a single game -- exactly the noise the shrinkage elsewhere
+  exists to prevent.
+
+Phase notes now need `MIN_PHASE_GAMES` before they read the current season,
+fall back to last season's closed span otherwise, and always name the span
+they rest on. A test rejects any phase frame containing "a game".
+
+The finding that survives is a real one: CLE's punting was 32nd in the
+league over 2025, at −22.55 EPA across the span.

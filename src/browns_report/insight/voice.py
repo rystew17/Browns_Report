@@ -431,6 +431,20 @@ SPECIAL_TEAMS_MARGIN_TEMPLATES = (
     "game against average",
 )
 
+# The individual phases are raw season totals -- never weighted, never shrunk
+# -- so a sentence about one always names the span it rests on.
+# A season total, not a per-game figure: `blend.TOTAL_COLUMNS` keeps these out
+# of the weighting precisely because a one-game total and a seventeen-game
+# total do not mix, so none of these frames says "a game".
+SPECIAL_TEAMS_PHASE_TEMPLATES = (
+    "{possessive} {phase} {verb} {phrase} {when}: {figure} EPA across the "
+    "span, {rank}",
+    "{phase_cap} {when}: {phrase} for {club}, {figure} EPA across the span, "
+    "{rank}",
+    "{when_cap}, {possessive} {phase} {verb} {rank} — {phrase}, {figure} EPA "
+    "across the span",
+)
+
 SPECIAL_TEAMS_RATE_TEMPLATES = (
     "{phase_cap} for {club}: {phrase} at {figure}, {rank}",
     "{club} {phase} {verb} {phrase} — {figure}, {rank}",
@@ -496,6 +510,7 @@ TEMPLATES = {
     "player": PLAYER_TEMPLATES,
     "health": HEALTH_TEMPLATES,
     "special_teams_margin": SPECIAL_TEAMS_MARGIN_TEMPLATES,
+    "special_teams_phase": SPECIAL_TEAMS_PHASE_TEMPLATES,
     "special_teams_rate": SPECIAL_TEAMS_RATE_TEMPLATES,
     "projection": PROJECTION_TEMPLATES,
     "market": MARKET_TEMPLATES,

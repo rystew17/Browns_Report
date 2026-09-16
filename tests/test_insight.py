@@ -125,6 +125,9 @@ BANK_FIELDS = {
     "special_teams_margin": dict(club="CLE", possessive="CLE's", phase="special teams",
                                  phase_cap="Special teams", verb="are", figure="+2.22",
                                  rank="5th"),
+    "special_teams_phase": dict(club="CLE", possessive="CLE's", phase="kick returns",
+                                phase_cap="Kick returns", verb="are", figure="+3.13",
+                                rank="1st", when="over 2025", when_cap="Over 2025"),
     "special_teams_rate": dict(club="CLE", possessive="CLE's", phase="punt placement",
                                phase_cap="Punt placement", verb="is", figure="35.8%",
                                rank="27th"),
@@ -151,6 +154,7 @@ BANK_SCALE = {
     "health": voice.AVAILABILITY,
     "special_teams_margin": voice.SPECIAL_TEAMS,
     "special_teams_rate": voice.UNIT_RANK,
+    "special_teams_phase": voice.UNIT_RANK,
     "projection": voice.CONFIDENCE,
     "market": voice.MARKET_GAP,
 }
@@ -524,3 +528,14 @@ def test_no_trend_phrasing_anchors_itself_in_time():
     for _, name, phrasings in voice.TREND.bands:
         for phrase in phrasings:
             assert "lately" not in phrase, f"{name}: {phrase}"
+
+
+def test_a_raw_phase_total_always_names_the_span_it_rests_on():
+    """Phase totals are never weighted and never shrunk, so "1st in kick
+    returns" off a single game is the noise the rest of the module refuses.
+    Every phase frame carries the season it covers."""
+    for template in voice.TEMPLATES["special_teams_phase"]:
+        assert "{when}" in template or "{when_cap}" in template, template
+        # And it is a season total, so no frame may call it a per-game figure.
+        assert "a game" not in template, template
+    assert findings.MIN_PHASE_GAMES >= 4

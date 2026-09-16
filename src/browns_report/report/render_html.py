@@ -168,9 +168,12 @@ def _notes(game, data, teams, board, profile, player_tables, st_rows,
     # Phase totals are never weighted -- a one-game total and a seventeen-game
     # total do not mix -- so they are read from this season's window, which is
     # the window the phase table itself prints.
+    phase_window = ("season"
+                    if min(len(data.windows["season"].games.get(c, [])) for c in teams)
+                    >= findings.MIN_PHASE_GAMES else "prior")
     written["st_phase_notes"] = notes.special_teams_notes(
-        findings.special_teams_findings(st_phase_rows, teams, window="season"),
-        ledger)
+        findings.special_teams_findings(st_phase_rows, teams, window=phase_window),
+        ledger, season=game.season)
     written["health_notes"] = notes.health_notes(health_found, ledger)
     written["depth_notes"] = notes.depth_notes(
         findings.depth_findings(data.depth_flags, teams, data.unit_health), ledger)
