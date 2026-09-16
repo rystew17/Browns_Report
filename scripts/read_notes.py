@@ -58,10 +58,8 @@ def sentences_by_page(doc: str) -> dict[str, list[str]]:
             continue
         body = parts[1].split("</section>", 1)[0]
         said = []
-        for note in re.findall(r'<div class="note">(.*?)</div>', body, re.S):
-            said += [_text(p) for p in re.findall(r"<p>(.*?)</p>", note, re.S)]
-        for block in re.findall(r'<ul class="notes">(.*?)</ul>', body, re.S):
-            said += [_text(li) for li in re.findall(r"<li>(.*?)</li>", block, re.S)]
+        for card in re.findall(r'<div class="read"[^>]*>(.*?)</div>', body, re.S):
+            said += [_text(p) for p in re.findall(r"<p>(.*?)</p>", card, re.S)]
         if said:
             found[title] = said
     return found

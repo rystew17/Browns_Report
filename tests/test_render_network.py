@@ -6,7 +6,7 @@ Run with: pytest -m network
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -45,6 +45,22 @@ def rendered(settings):
     # derived passer cache is still built fresh in the isolated directory.
     data.projection_warnings = attach(
         settings, bundle, data, corpus=Corpus(load_settings().data_dir / "corpus"))
+    # A props snapshot on disk, priced at each projected player's median, so
+    # the props table is rendered: its first real render crashed on Cloud Run
+    # ('stamp' is undefined) because no test had ever drawn it.
+    from browns_report.odds import store
+
+    captured = bundle.as_of - timedelta(hours=1)
+    quotes = []
+    for player in data.player_projections:
+        for key, market in player.markets.items():
+            line = round(market.median) + 0.5
+            quotes += [{"game_id": bundle.game.game_id, "window": "midweek",
+                        "captured_at": captured, "book": "draftkings", "market": key,
+                        "player": player.player, "side": side, "line": line,
+                        "american": -110.0, "book_updated": None}
+                       for side in ("over", "under")]
+    store.record_quotes(settings.data_dir, quotes)
     # Not live, so the betting step reads ledgers and spends nothing.
     from browns_report.betting.attach import attach as attach_betting
 
@@ -268,10 +284,11 @@ def _note_sentences(html: str) -> list[str]:
     """Every written sentence on the page, tags and entities stripped."""
     import html as html_mod
 
-    blocks = re.findall(r'<ul class="notes">(.*?)</ul>', html, re.S)
-    items = [li for block in blocks for li in re.findall(r"<li>(.*?)</li>", block, re.S)]
-    for note in re.findall(r'<div class="note">(.*?)</div>', html, re.S):
-        items += re.findall(r"<p>(.*?)</p>", note, re.S)
+    # Analysis cards: every plain <p> is a sentence group; the label paragraph
+    # carries a class and is not prose.
+    items = []
+    for card in re.findall(r'<div class="read"[^>]*>(.*?)</div>', html, re.S):
+        items += re.findall(r"<p>(.*?)</p>", card, re.S)
     return [html_mod.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", item)).strip())
             for item in items]
 
@@ -393,3 +410,23 @@ def test_betting_page_refuses_what_it_has_not_measured(rendered):
     assert view.summary.startswith("Nothing to bet")
     # A rebuild never pulls: the credits panel reports only what live builds did.
     assert view.credits["cap"] == 120 and view.credits["reserve"] == 100
+
+
+def test_the_analysis_reads_as_cards_not_as_loose_bullets(rendered):
+    """Scattered bullets between tables were passed over as method notes."""
+    _, _, html, _ = rendered
+    assert '<ul class="notes">' not in html
+    cards = re.findall(r'<div class="read"[^>]*>(.*?)</div>', html, re.S)
+    assert len(cards) >= 6
+    for card in cards:
+        assert '<p class="read-label">' in card and re.search(r"<p>.+?</p>", card, re.S)
+
+
+def test_betting_page_renders_a_props_snapshot(rendered):
+    _, data, html, _ = rendered
+    page = re.search(r'<section class="page" id="pbet".*?</section>', html, re.S).group(0)
+    assert data.betting.prop_rows, "the seeded snapshot produced no priced props"
+    assert "midweek snapshot, taken" in page
+    for row in data.betting.prop_rows:
+        assert row["player"] in page
+    assert all(row["verdict"].label == "Not measured" for row in data.betting.prop_rows)

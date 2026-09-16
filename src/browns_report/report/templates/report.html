@@ -160,8 +160,21 @@
   ol.watch { margin:var(--sp-2) 0; padding-left:1.3rem; }
   ol.watch li { margin:.35rem 0; max-width:80ch; }
   .note p { margin:0 0 .55rem; } .note p:last-child { margin-bottom:0; }
-  ul.notes { margin:var(--sp-2) 0 var(--sp-3); padding-left:1.2rem; }
-  ul.notes li { margin:.4rem 0; max-width:95ch; }
+  /* The analysis is the report talking, and it has to read as the thing to read
+     -- not as a method note. As loose bullets in muted page text it sat between
+     tables looking like fine print and was passed over. A white card with the
+     accent rule, a label, subheadings, and paragraphs at reading size sets it
+     apart from both the tables and the grey method text (.sub, .note). */
+  .read { background:var(--box); border:1px solid var(--border); border-top:3px solid var(--accent-2);
+    border-radius:var(--radius); padding:var(--sp-3) var(--sp-4) var(--sp-4); margin:var(--sp-4) 0 var(--sp-6);
+    box-shadow:0 1px 2px rgba(49,29,0,.06); }
+  .read .read-label { margin:0 0 var(--sp-2); font-size:.68rem; font-weight:750; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--accent-2); }
+  .read h4 { margin:var(--sp-4) 0 var(--sp-1); font-size:.82rem; font-weight:700; color:var(--accent); }
+  .read .read-label + h4 { margin-top:0; }
+  .read p { margin:0 0 .65rem; font-size:.95rem; line-height:1.6; color:var(--ink); max-width:80ch; }
+  .read p:last-child { margin-bottom:0; }
+  @media (max-width:760px) { .read { padding:var(--sp-3); } .read p { font-size:.92rem; } }
 
   .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:var(--sp-2) var(--sp-4); background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3) var(--sp-4); margin:var(--sp-2) 0; }
   .facts div { font-size:.84rem; } .facts b { display:block; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
@@ -255,11 +268,20 @@
 {% macro share_text(abbr) %}{{ fmtv(1 - blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ this_year }} · {{ fmtv(blended.prior_share.get(abbr, 1.0), 'pct0') }} {{ last_year }}{% endmacro %}
 
 {#- Weighted first, with rank; the raw seasons beside it without ranks. -#}
-{% macro note_list(sentences) %}
-{% if sentences %}
-<ul class="notes">
-  {% for sentence in sentences %}<li>{{ sentence }}</li>{% endfor %}
-</ul>
+{#- The written analysis, as one card to read. `groups` is a list of
+    (subheading or none, sentences); empty groups are skipped, and a card with
+    nothing in it is not drawn. -#}
+{% macro read(groups, label='The read') %}
+{% set ns = namespace(filled=false) %}
+{% for heading, sentences in groups %}{% if sentences %}{% set ns.filled = true %}{% endif %}{% endfor %}
+{% if ns.filled %}
+<div class="read" role="note" aria-label="{{ label }}">
+  <p class="read-label">{{ label }}</p>
+  {% for heading, sentences in groups %}{% if sentences %}
+  {% if heading %}<h4>{{ heading }}</h4>{% endif %}
+  {% for sentence in sentences %}<p>{{ sentence }}</p>{% endfor %}
+  {% endif %}{% endfor %}
+</div>
 {% endif %}
 {% endmacro %}
 
@@ -431,11 +453,7 @@
     {{ team }} ({{ games_played[team].season }} game{{ '' if games_played[team].season == 1 else 's' }}): {{ share_text(team) }}.
     {{ opp }} ({{ games_played[opp].season }} game{{ '' if games_played[opp].season == 1 else 's' }}): {{ share_text(opp) }}.
     {{ last_year }}'s share shrinks every week and is gone once a team has played {{ fade_games }}. Each season's rate is first pulled toward league average by how little supports it, so two red-zone trips do not rank a team last. Raw {{ this_year }} and {{ last_year }} figures sit beside the weighted ones on every page.</p>
-  {% if game_note %}
-  <div class="note">
-    {% for paragraph in game_note %}<p>{{ paragraph }}</p>{% endfor %}
-  </div>
-  {% endif %}
+  {{ read([(none, game_note)], label='The game') }}
   {% if data.projection %}
   {% set p = data.projection %}
   <p class="sub"><b>Projection:</b> {{ p.favorite }} by {{ '%.1f'|format(p.spread) }}, {{ fmtv(p.confidence, 'pct0') }} to win{% if p.market_margin is not none %} · the market line is {{ p.home if p.market_margin >= 0 else p.away }} by {{ '%.1f'|format(p.market_margin|abs) }}{% endif %}. The model, the market and how the two have compared are on the Projections page.</p>
@@ -502,8 +520,7 @@
   <h2>Team profiles</h2>
   <p class="sub">Weighted figures carry the rank; raw {{ this_year }} and {{ last_year }} figures sit beside them. Every rank is among all teams, and 1st is best for the side it describes (for a defense, 1st allows the least). League averages are summed across every team's plays, never averaged across teams.</p>
 
-  {{ note_list(contrast_notes) }}
-  {{ note_list(trend_notes) }}
+  {{ read([('Best against worst', contrast_notes), ('Direction of travel', trend_notes)]) }}
 
   {% for section, groups in profile %}
   {% if not loop.first %}<h2 class="section">{{ section }}</h2>{% else %}<h3>{{ section }}</h3>{% endif %}
@@ -527,7 +544,7 @@
   {% for group, rows in groups %}
   <h3>{{ group }}</h3>
   {{ profile_table(rows, group) }}
-  {{ note_list(section_notes.get(group)) }}
+  {{ read([(none, section_notes.get(group))]) }}
   {% endfor %}
   {% endfor %}
 
@@ -544,12 +561,12 @@
 
   <h2 class="section">{{ advanced_title }}</h2>
   {{ matchup_table(board[offense], offense, defense) }}
-  {{ note_list(unit_notes[offense]) }}
+  {{ read([(none, unit_notes[offense])], label='The matchups') }}
 
   {% for key, title, rows in units[offense] %}
   <h3>{{ title }}</h3>
   {{ unit_table(rows, offense, defense) }}
-  {{ note_list(unit_stat_notes.get((offense, key))) }}
+  {{ read([(none, unit_stat_notes.get((offense, key)))]) }}
 
   {% if key == 'pass' %}
   <div class="pair">
@@ -679,8 +696,7 @@
   {% endif %}
   {% endfor %}
 
-  {{ note_list(health_notes) }}
-  {{ note_list(depth_notes) }}
+  {{ read([('Who is short', health_notes), ('The chart against who plays', depth_notes)]) }}
   {{ gloss(health_keys) }}
 </section>
 
@@ -716,8 +732,7 @@
       </tbody>
     </table>
   </div>
-  {{ note_list(st_phase_notes) }}
-  {{ note_list(st_notes) }}
+  {{ read([('Overall', st_notes), ('Phase by phase', st_phase_notes)]) }}
   {{ gloss(st_keys) }}
 </section>
 
@@ -766,7 +781,7 @@
   <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
   {% for table in players[abbr] %}
   {{ player_table(table, abbr) }}
-  {{ note_list(player_notes.get((abbr, table.key))) }}
+  {{ read([(none, player_notes.get((abbr, table.key)))]) }}
   {% endfor %}
   {% endfor %}
   {{ gloss(player_keys) }}
@@ -778,11 +793,7 @@
   {% if data.projection %}
   {% set p = data.projection %}{% set d = data.projection_detail %}{% set b = d.backtest %}
   <p class="sub">An independent projection from results and quarterbacks, walked forward through every game since 1999. The market is never an input; it is the bar. Held out on seasons the model never saw, it has not beaten the closing line, and this page says so wherever it matters.</p>
-  {% if projection_note %}
-  <div class="note">
-    {% for paragraph in projection_note %}<p>{{ paragraph }}</p>{% endfor %}
-  </div>
-  {% endif %}
+  {{ read([(none, projection_note)], label='The projection') }}
 
   <h3>Model and market</h3>
   <div class="scroll">
@@ -842,11 +853,7 @@
   {% macro pcell(pl, key) %}{% set m = pl.markets.get(key) %}{% if m %}<td class="n">{{ whole(m.median) }}<small class="sublabel">{{ whole(m.low) }}–{{ whole(m.high) }}</small></td>{% else %}<td class="n">–</td>{% endif %}{% endmacro %}
   <h2 class="section">Players</h2>
   <p class="sub">The median for each offensive player on the cards, with the range that held 80% of games like it. Built from each player's own recent games and role, this game's projected score and margin from the model above, and what the defense has allowed to his position. Never from the market.</p>
-  {% if player_projection_note %}
-  <div class="note">
-    {% for paragraph in player_projection_note %}<p>{{ paragraph }}</p>{% endfor %}
-  </div>
-  {% endif %}
+  {{ read([(none, player_projection_note)], label='The players') }}
   <div class="pair stack-early">
     {% for club in [game.away, game.home] %}
     {% set mine = data.player_projections|selectattr('team', 'equalto', club)|list %}
@@ -986,7 +993,7 @@
   {% set bet = data.betting %}
   {% if bet %}
   <p class="sub">Each price is set against this report's own numbers and judged on a record, never on the size of a disagreement: a model that disagrees with a sharp market is usually the one that is wrong. No stake is sized on this page. A market earns a verdict other than "no" only when both its held-out record and its live record beat the price.</p>
-  <div class="note"><p><b>{{ bet.summary }}</b></p></div>
+  {{ read([(none, [bet.summary])], label='The verdict') }}
 
   <h3>Game lines</h3>
   <p class="sub">Prices from nflverse's schedule file as it stood at this build. Model is this report's projection; book's belief is the price with its margin removed; needs is the break-even the price itself demands, margin included.</p>
@@ -1013,7 +1020,7 @@
 
   <h3>Player props</h3>
   {% if bet.prop_rows %}
-  <p class="sub">The {{ bet.snapshot_window }} snapshot, taken {{ stamp(bet.snapshot_at.isoformat()) }} ET. {{ bet.book_note }} Model is the chance of the over (or of scoring) from the player projections.</p>
+  <p class="sub">The {{ bet.snapshot_window }} snapshot, taken {{ bet.snapshot_at|stamp }} ET. {{ bet.book_note }} Model is the chance of the over (or of scoring) from the player projections.</p>
   <div class="scroll">
     <table class="bet">
       <thead><tr><th class="l">Player</th><th class="n">Over</th><th class="n">Under</th><th class="n sep lead">Model over</th><th class="n">Book's belief</th><th class="l sep verdict-col">Verdict</th></tr></thead>
