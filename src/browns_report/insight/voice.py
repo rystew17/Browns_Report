@@ -581,6 +581,7 @@ class Ledger:
 
     def __init__(self) -> None:
         self._used: dict[str, int] = {}
+        self._said: set[str] = set()
 
     def pick(self, options: Sequence[str], *, subject: str, aspect: str,
              avoid: Iterable[str] = ()) -> str:
@@ -618,6 +619,19 @@ class Ledger:
     def connective(self, kind: str, *, subject: str) -> str:
         return self.pick(CONNECTIVES[kind], subject=subject,
                          aspect=f"connective|{kind}")
+
+    def remember(self, sentence: str) -> bool:
+        """Record a finished sentence; False if the page has already said it.
+
+        A vocabulary is finite, so on a long page the phrasings cycle and two
+        findings can land on the same band, the same wording and the same
+        frame. The renderer uses this to step to another frame rather than
+        print the sentence twice.
+        """
+        if sentence in self._said:
+            return False
+        self._said.add(sentence)
+        return True
 
     @property
     def counts(self) -> dict[str, int]:

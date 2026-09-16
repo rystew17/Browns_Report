@@ -576,3 +576,26 @@ Two runs differ on exactly one line, the footer's generation stamp and run id;
 the bundle fingerprint is identical and so are all 65 sentences.
 `test_rendering_twice_writes_the_same_words` renders one bundle twice and
 compares the prose, so this cannot regress quietly.
+
+## Two lessons from the same afternoon
+
+**Never pipe a build through `tail`.** `browns-report build ... | tail -1`
+reports the pipeline's exit status, not the build's, so a crash looks like a
+success with slightly short output. The week 1 build died for several commits
+behind exactly that: a missing injury designation arrives from the frame as
+NaN, NaN is truthy, so `status or fallback` handed a float to `.strip()`.
+Check `$?` on a build, or leave stderr alone.
+
+**Build more than one game.** Every regression in this stretch was found by
+building week 1 (nobody has played) and week 3 (Cleveland at home) rather than
+the week 2 report that was already open.
+
+## A page never prints the same sentence twice
+
+A vocabulary is finite, so on a sixty-nine sentence page the phrasings cycle
+and two findings can reach the same band, the same wording and the same frame
+-- which is how one sentence appeared under both "Situational EPA" on Team
+Profiles and "Situations and drives" on a unit page. `voice.Ledger.remember`
+records finished sentences and `notes._render` steps to another frame rather
+than repeat one. Determinism survives it: two builds with a pinned cutoff
+still differ on one line, the generation stamp.

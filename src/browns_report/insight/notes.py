@@ -89,8 +89,18 @@ def _render(bank: str, ledger: voice.Ledger, *, subject: str, aspect: str,
     supply, which is deliberate: a bank and its callers have to stay in step,
     and a test renders every template against every phrasing to prove they do.
     """
-    template = ledger.template(bank, subject=subject, aspect=aspect)
-    return g.sentence(template.format(**fields))
+    first = ""
+    for attempt in range(len(voice.TEMPLATES[bank])):
+        template = ledger.template(bank, subject=subject,
+                                   aspect=aspect if not attempt else f"{aspect}|{attempt}")
+        sentence = g.sentence(template.format(**fields))
+        first = first or sentence
+        # A finite vocabulary cycles on a long page, so two findings can reach
+        # the same band, wording and frame. Step to another frame rather than
+        # print the same sentence twice.
+        if ledger.remember(sentence):
+            return sentence
+    return first
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +197,11 @@ def _designations(entries, *, fallback: str, with_chance: bool = False) -> list[
     said = []
     for entry in entries or []:
         player, status, chance = entry
-        raw = (status or fallback).strip().lower()
+        # `status or fallback` is wrong here: a missing designation arrives
+        # from the injury frame as NaN, and NaN is truthy, so the fallback
+        # never fired and a float reached `.strip()`.
+        raw = (fallback if g.missing(status) or not str(status).strip()
+               else str(status)).strip().lower()
         word = STATUS_PHRASES.get(raw, raw)
         if with_chance and chance is not None:
             said.append(f"{player} {word} ({fmt.pct(chance, 0)} to play)")

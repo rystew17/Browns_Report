@@ -608,3 +608,21 @@ def test_a_model_knows_whether_it_beat_the_close_and_the_baseline():
     assert worse.beats_market is False
     # With nothing to compare against, it claims nothing.
     assert worse.beats_baseline is None
+
+
+@pytest.mark.parametrize("status", [None, float("nan"), "", "   "])
+def test_a_missing_designation_falls_back_rather_than_crashing(status):
+    """A designation arrives from the injury frame as NaN when there is none,
+    and NaN is truthy -- so `status or fallback` handed a float to `.strip()`
+    and the week 1 build died on it."""
+    assert notes._designations([("A Player", status, 0.2)],
+                               fallback="out") == ["A Player out"]
+
+
+def test_a_page_never_prints_the_same_sentence_twice(ledger):
+    """A vocabulary is finite, so on a long page the phrasings cycle. Rendering
+    the identical finding twice must still produce two different sentences."""
+    found = findings.team_findings(
+        [_row("a", "Two-minute EPA per play", "CLE", -0.067, 31)], "CLE")[0]
+    said = [notes.team_sentence(found, ledger) for _ in range(4)]
+    assert len(set(said)) == len(said), said
