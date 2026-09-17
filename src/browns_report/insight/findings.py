@@ -45,12 +45,6 @@ RANK_EDGE = 6
 PLAYER_EDGE = 75.0
 # A unit holding less than this share of its usual snaps is worth remarking on.
 HEALTH_EDGE = 0.95
-# Games a club needs before a direction of travel means anything. Two windows
-# of three, so the first three and the last three do not overlap: a "trend"
-# built from overlapping windows is mostly the same games compared to itself.
-MIN_TREND_GAMES = 6
-# How much EPA per play must move before it is worth calling a trend.
-TREND_EDGE = 0.04
 # Findings kept per subject, by kind.
 BUDGET = {
     "team": 3,
@@ -180,185 +174,6 @@ def _worst_first_per_club(findings: list[Finding], per_club: int, *,
 # ---------------------------------------------------------------------------
 
 
-def _row_findings(rows, team: str, *, window: str, edge: int, kind: str,
-                  scale: str) -> list[Finding]:
-    found = []
-    for row in rows:
-        cell = row.cells.get((window, team))
-        if cell is None or cell.rank is None or cell.value is None:
-            continue
-        if cell.teams and (cell.rank <= edge or cell.rank > cell.teams - edge):
-            found.append(Finding(subject=team, kind=kind, aspect=row.metric,
-                                 label=row.label, value=cell.value,
-                                 kind_of_value=row.kind, scale=scale,
-                                 rank=cell.rank, teams=cell.teams, club=team))
-    return found
-
-
-def team_findings(rows, team: str, *, window: str = "blend",
-                  edge: int = RANK_EDGE, budget: int | None = None) -> list[Finding]:
-    """A team's figures that sit near either end of the league.
-
-    `rows` are `view.Row` objects -- the same rows the tables print, so a
-    sentence and its table can never disagree. `budget` is for callers that
-    want the whole ranked list rather than the few a note will print.
-    """
-    return rank_and_trim(
-        _row_findings(rows, team, window=window, edge=edge,
-                      kind="team", scale="team_rank"), "team", budget=budget)
-
-
-def contrasts(found: list[Finding], *, limit: int = 1) -> list[tuple[Finding, Finding]]:
-    """A club's best figure set against its worst.
-
-    The shape of a team is usually a contradiction -- it moves the ball and
-    cannot finish drives, or it is aggressive on fourth down because it has to
-    be. Either half alone is a fact; the two together are a read, which is why
-    this is worth its own sentence rather than two.
-
-    Both halves have to be findings in their own right, so a contrast can
-    never manufacture drama out of a middling figure.
-    """
-    flattering = [f for f in found if f.flattering]
-    unflattering = [f for f in found if not f.flattering]
-    return [(good, bad) for good, bad in zip(flattering, unflattering)][:limit]
-
-
-def section_findings(rows, teams: Iterable[str], *, window: str = "blend",
-                     edge: int = RANK_EDGE, budget: int | None = None,
-                     exclude: set[tuple[str, str]] | None = None) -> list[Finding]:
-    """The same, for one section of the Team Profiles page.
-
-    Both clubs compete for one budget here, so a section note reads as a
-    comparison rather than as two lists side by side. `exclude` holds the
-    (club, metric) pairs a contrast at the top of the page has already made,
-    so the reader does not meet the same figure twice in adjacent lines.
-    """
-    spent = exclude or set()
-    found: list[Finding] = []
-    for team in teams:
-        found.extend(f for f in _row_findings(rows, team, window=window, edge=edge,
-                                              kind="section", scale="team_rank")
-                     if (f.club, f.aspect) not in spent)
-    return rank_and_trim(found, "section", budget=budget)
-
-
-# Metrics a defense generates rather than gives up. Its half of a unit row is
-# named "defensive sack rate", not "sack rate allowed".
-DEFENSE_FORCES = frozenset({
-    "sack_rate", "hit_or_sack_rate", "stuff_rate", "three_and_out_rate",
-    "havoc_rate", "interception_rate", "takeaways_per_game", "sacks_per_game",
-})
-
-
-def g_lower(label: str) -> str:
-    """Lower-case a label mid-phrase, keeping an opening acronym."""
-    head = label.split(" ", 1)[0]
-    return label if len(head) > 1 and head.isupper() else label[:1].lower() + label[1:]
-
-
-def unit_stat_findings(unit_rows, offense: str, defense: str, *,
-                       window: str = "blend", edge: int = RANK_EDGE,
-                       budget: int | None = None) -> list[Finding]:
-    """What stands out in one section of a unit page.
-
-    A unit row carries the same metric twice -- what the offense does with it
-    and what the defense it meets gives up -- so the defense's half is labelled
-    "allowed". Without that the two produce identical sentences about opposite
-    units, which is the bug `render_html._disambiguated` fixes for the profile
-    rows.
-    """
-    found: list[Finding] = []
-    for row in unit_rows:
-        # A defense *allows* yards and EPA but *forces* sacks, stuffs and
-        # three-and-outs; "CLE is 2nd in sack rate allowed" said the opposite
-        # of what the figure means.
-        forced = row.metric in DEFENSE_FORCES
-        for team, cells, label in ((offense, row.offense, row.label),
-                                   (defense, row.defense,
-                                    f"defensive {g_lower(row.label)}" if forced
-                                    else f"{row.label} allowed")):
-            cell = cells.get(window)
-            if cell is None or cell.rank is None or cell.value is None:
-                continue
-            if cell.teams and (cell.rank <= edge or cell.rank > cell.teams - edge):
-                found.append(Finding(
-                    subject=team, kind="section",
-                    aspect=row.metric if team == offense else f"{row.metric}:defense",
-                    label=label, value=cell.value,
-                    kind_of_value=row.kind, scale="team_rank",
-                    rank=cell.rank, teams=cell.teams, club=team))
-    return rank_and_trim(found, "section", budget=budget)
-
-
-def trend_findings(series: dict, teams: Iterable[str], *, label: str = "season",
-                   rate: str = "epa_per_play", rolling: int = 3,
-                   minimum: int = MIN_TREND_GAMES,
-                   edge: float = TREND_EDGE) -> list[Finding]:
-    """Which way a unit has been moving, once there are enough games to say.
-
-    The last three games against the first three, each a properly summed ratio
-    rather than a mean of per-game rates. The windows must not overlap, or a
-    "trend" is largely the same games compared with themselves, which is why
-    `minimum` is twice the rolling window.
-
-    A defense improves by allowing less, so its change is flipped: positive
-    always means a unit is getting better, whichever side it plays.
-    """
-    found: list[Finding] = []
-    column = f"{rate}_rolling{rolling}"
-    for team in teams:
-        for side in ("offense", "defense"):
-            frame = (series.get(team) or {}).get(f"{label}:{side}:{rate}")
-            if frame is None or getattr(frame, "empty", True) or column not in frame:
-                continue
-            values = [v for v in frame[column].tolist() if _finite(v) is not None]
-            if len(values) < minimum:
-                continue
-            first, last = float(values[rolling - 1]), float(values[-1])
-            change = (last - first) if side == "offense" else (first - last)
-            if abs(change) < edge:
-                continue
-            found.append(Finding(
-                subject=f"{team} {side}", kind="section", aspect=f"trend:{side}",
-                label=f"{rate} trend", value=last, kind_of_value="epa",
-                scale="trend", band_value=change, club=team,
-                detail={"side": side, "recent": last, "baseline": first,
-                        "label": label, "team": team}))
-    return found
-
-
-# ---------------------------------------------------------------------------
-# Unit matchups
-# ---------------------------------------------------------------------------
-
-
-def unit_findings(matchups) -> list[Finding]:
-    """Unit matchups where an edge was actually called."""
-    found = []
-    for matchup in matchups:
-        if matchup.edge not in ("offense", "defense"):
-            continue
-        worth = _finite(matchup.worth)
-        if worth is None:
-            # A rate matchup carries no points-per-game figure; its gap in
-            # percentage points stands in, scaled so the two are comparable.
-            worth = (_finite(matchup.delta) or 0.0) * 100 / 4
-        found.append(Finding(
-            subject=f"{matchup.offense.team} {matchup.spec.key}", kind="unit",
-            aspect=matchup.spec.key, label=matchup.spec.title,
-            value=matchup.expectation, kind_of_value=matchup.spec.kind,
-            scale="edge", band_value=abs(worth), worth=worth,
-            club=matchup.offense.team,
-            detail={"matchup": matchup}))
-    return sorted(found, key=lambda f: (-f.distance, f.aspect))
-
-
-# ---------------------------------------------------------------------------
-# Players
-# ---------------------------------------------------------------------------
-
-
 def player_findings(tables, team: str, *, edge: float = PLAYER_EDGE) -> list[Finding]:
     """Carded players whose headline figure is far from the position's middle."""
     found = []
@@ -403,46 +218,10 @@ def player_findings_by_table(tables, team: str, *, edge: float = PLAYER_EDGE,
 # Special teams
 # ---------------------------------------------------------------------------
 
-# The one special-teams row that is stated per game, so a margin scale can
-# read it directly rather than through its rank.
-PER_GAME_MARGIN = "st_oa_per_game"
 # Games a club needs before one of its kicking phases is worth a sentence.
 # Phase totals are raw -- never weighted, never shrunk -- so "1st in kick
 # returns" off a single game is the noise the rest of this module refuses.
 MIN_PHASE_GAMES = 4
-
-
-def special_teams_findings(rows, teams: Iterable[str], *, window: str = "blend",
-                           edge: int = RANK_EDGE) -> list[Finding]:
-    """Special-teams figures at either end of the league, for both clubs.
-
-    The all-phases margin is banded on its own value, because "a weapon" and
-    "a leak" say more about a kicking game than "7th" does. Every other row is
-    banded on its rank, whose units vary.
-    """
-    found: list[Finding] = []
-    for team in teams:
-        for row in rows:
-            cell = row.cells.get((window, team))
-            if cell is None or cell.rank is None or cell.value is None:
-                continue
-            per_game = row.metric == PER_GAME_MARGIN
-            if not per_game and not (cell.teams and (
-                    cell.rank <= edge or cell.rank > cell.teams - edge)):
-                continue
-            found.append(Finding(
-                subject=team, kind="special_teams", aspect=row.metric,
-                label=row.label, value=cell.value, kind_of_value=row.kind,
-                scale="special_teams" if per_game else "unit_rank",
-                band_value=cell.value if per_game else None,
-                rank=cell.rank, teams=cell.teams, club=team,
-                detail={"window": window}))
-    return rank_and_trim(found, "special_teams", per_subject=True)
-
-
-# ---------------------------------------------------------------------------
-# Availability and the depth chart
-# ---------------------------------------------------------------------------
 
 
 def health_findings(unit_health: dict, teams: Iterable[str], *,

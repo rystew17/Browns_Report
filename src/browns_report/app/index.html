@@ -149,11 +149,11 @@ function follow(jobId, attached) {
   btn.disabled = true;
   log.textContent = "";
   log.className = "on";
-  setStatus(attached ? "A build is running — following it." : "Building… this takes a few minutes.",
+  setStatus(attached ? "A build is running. Following it." : "Building… this takes a few minutes.",
             attached ? "warn" : "");
   const stream = new EventSource(`/api/events/${jobId}`);
   let dropped = 0;
-  stream.onopen = () => { if (dropped) setStatus("Reconnected — still building.", "warn"); dropped = 0; };
+  stream.onopen = () => { if (dropped) setStatus("Reconnected. Still building.", "warn"); dropped = 0; };
   stream.onmessage = (event) => {
     const line = event.data;
     if (line.startsWith("__DONE__")) {
@@ -181,7 +181,7 @@ function follow(jobId, attached) {
   // in flight is what keeps the instance, and the build in it, alive.
   stream.onerror = () => {
     dropped += 1;
-    if (dropped <= 6) { setStatus("Connection dropped — reconnecting to keep the build alive…", "warn"); return; }
+    if (dropped <= 6) { setStatus("Connection dropped. Reconnecting to keep the build alive…", "warn"); return; }
     stream.close(); following = null; btn.disabled = false;
     setStatus("Lost the build. Try again and keep this page open.", "err");
   };

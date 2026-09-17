@@ -467,20 +467,6 @@
   <h2 class="section">{{ advanced_title }}</h2>
   <p class="sub">Expected points added, and what each unit matchup should produce: the offense's rate plus the rate the opposing defense allows, minus league average.</p>
 
-  <h3>What to watch</h3>
-  {% if watch %}
-  <ol class="watch">
-    {% for m in watch %}
-    <li><b>{{ m.spec.title }}:</b>
-      <span class="{{ tcls(m.offense.team) }}">{{ m.offense.team }}</span>, {{ m.offense.rank|ordinal }} in {{ m.spec.label }}, meets
-      <span class="{{ tcls(m.defense.team) }}">{{ m.defense.team }}</span>, {{ m.defense.rank|ordinal }} at stopping it.
-      Expected {{ fmtv(m.expectation, m.spec.kind) }} against a league average of {{ fmtv(m.league, m.spec.kind) }} —
-      worth <b>{{ worth_to(m) }}</b> to {{ m.edge_team }}.</li>
-    {% endfor %}
-  </ol>
-  {% else %}
-  <p class="sub">No unit matchup meets its threshold. Every meeting below is even or short of data.</p>
-  {% endif %}
 
   {% for offense, defense in [(team, opp), (opp, team)] %}
   <h3><span class="{{ tcls(offense) }}">{{ offense }} offense</span> vs <span class="{{ tcls(defense) }}">{{ defense }} defense</span></h3>
@@ -520,7 +506,7 @@
   <h2>Team profiles</h2>
   <p class="sub">Weighted figures carry the rank; raw {{ this_year }} and {{ last_year }} figures sit beside them. Every rank is among all teams, and 1st is best for the side it describes (for a defense, 1st allows the least). League averages are summed across every team's plays, never averaged across teams.</p>
 
-  {{ read([('Best against worst', contrast_notes), ('Direction of travel', trend_notes)]) }}
+  {{ read(profile_story, label='Who these teams are') }}
 
   {% for section, groups in profile %}
   {% if not loop.first %}<h2 class="section">{{ section }}</h2>{% else %}<h3>{{ section }}</h3>{% endif %}
@@ -544,7 +530,6 @@
   {% for group, rows in groups %}
   <h3>{{ group }}</h3>
   {{ profile_table(rows, group) }}
-  {{ read([(none, section_notes.get(group))]) }}
   {% endfor %}
   {% endfor %}
 
@@ -556,17 +541,17 @@
 <section class="page" id="{{ page_id }}" role="tabpanel" aria-labelledby="tab-{{ page_id }}" tabindex="0">
   <h2><span class="{{ tcls(offense) }}">{{ club_name(offense) }} offense</span> against the <span class="{{ tcls(defense) }}">{{ club_name(defense) }} defense</span></h2>
 
+  {{ read([(none, unit_story[offense])], label='How it plays out') }}
+
   <h3>Team stats</h3>
   {{ unit_table(unit_stats[offense], offense, defense) }}
 
   <h2 class="section">{{ advanced_title }}</h2>
   {{ matchup_table(board[offense], offense, defense) }}
-  {{ read([(none, unit_notes[offense])], label='The matchups') }}
 
   {% for key, title, rows in units[offense] %}
   <h3>{{ title }}</h3>
   {{ unit_table(rows, offense, defense) }}
-  {{ read([(none, unit_stat_notes.get((offense, key)))]) }}
 
   {% if key == 'pass' %}
   <div class="pair">
@@ -590,8 +575,11 @@
 {% endfor %}
 
 {#- ======================= Depth and unit health ======================= -#}
+{#- A status arrives as NaN when a source has none (truthy, so it printed
+    "nan"), and as "Unspecified" when a player is on the practice report with no
+    game designation yet. Neither is a status, so neither gets a chip. -#}
 {% macro status_chip(status) %}
-{% if status %}<span class="chip {{ 'edge-opp' if status in ['Out', 'Injured Reserve', 'Doubtful'] else 'even' }}">{{ status }}</span>{% endif %}
+{% if not missing(status) and status|lower != 'unspecified' %}<span class="chip {{ 'edge-opp' if status in ['Out', 'Injured Reserve', 'Doubtful'] else 'even' }}">{{ status }}</span>{% endif %}
 {% endmacro %}
 
 <section class="page" id="phealth" role="tabpanel" aria-labelledby="tab-phealth" tabindex="0">
@@ -642,10 +630,13 @@
         {% set rate = play_rate(row.status, row.practice_final) %}
         <tr>
           <td class="l metric">{{ row.player }}</td>
-          <td class="l">{{ row.position or '–' }}</td>
-          <td class="l">{{ row.injury or '–' }}</td>
+          {#- A missing value arrives as NaN, which is truthy: `or '–'` printed "nan". -#}
+          <td class="l">{{ '–' if missing(row.position) else row.position }}</td>
+          <td class="l">{{ '–' if missing(row.injury) else row.injury }}</td>
           <td class="l">{% for day, code in row.practice %}{{ day }} {{ code or '–' }}{% if not loop.last %} · {% endif %}{% endfor %}{% if not row.practice %}–{% endif %}</td>
-          <td class="l">{{ status_chip(row.status) }}{% if not row.status %}–{% endif %}</td>
+          {#- Before Friday a player can be on the practice report with no game
+              designation; the feed calls that "Unspecified", which is not a status. -#}
+          <td class="l">{% if not missing(row.status) and row.status|lower != 'unspecified' %}{{ status_chip(row.status) }}{% else %}–{% endif %}</td>
           <td class="n">{% if rate %}{{ fmtv(rate.probability, 'pct') }}<small class="sublabel">n = {{ rate.sample|integer }}</small>{% else %}–{% endif %}</td>
           <td class="l raw">{{ row.source }}</td>
         </tr>
@@ -696,7 +687,7 @@
   {% endif %}
   {% endfor %}
 
-  {{ read([('Who is short', health_notes), ('The chart against who plays', depth_notes)]) }}
+  {{ read([('Who is missing', health_story), ('The depth chart against who plays', depth_story)]) }}
   {{ gloss(health_keys) }}
 </section>
 
@@ -732,7 +723,7 @@
       </tbody>
     </table>
   </div>
-  {{ read([('Overall', st_notes), ('Phase by phase', st_phase_notes)]) }}
+  {{ read([(none, st_story)]) }}
   {{ gloss(st_keys) }}
 </section>
 
@@ -776,12 +767,12 @@
 
 <section class="page" id="pplayers" role="tabpanel" aria-labelledby="tab-pplayers" tabindex="0">
   <h2>Player appendix</h2>
-  <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Totals are the counting line as published. Rates are computed from the play rows and carry their rank against everyone at the position who has done enough work to be ranked — so a figure reads as good or bad, not just as a number. Next Gen Stats figures appear only for players who met NGS's own qualifier; a dash means no source carries it, never zero.</p>
+  <p class="sub">The players who take the snaps, by position group, for {{ this_year }}. Totals are the counting line as published. Rates are computed from the play rows and carry their rank against everyone at the position who has done enough work to be ranked, so a figure reads as good or bad, not just as a number. Next Gen Stats figures appear only for players who met NGS's own qualifier; a dash means no source carries it, never zero.</p>
   {% for abbr in teams %}
   <h3 class="{{ tcls(abbr) }}">{{ club_name(abbr) }}</h3>
   {% for table in players[abbr] %}
   {{ player_table(table, abbr) }}
-  {{ read([(none, player_notes.get((abbr, table.key)))]) }}
+  {{ read([(none, player_story.get((abbr, table.key)))]) }}
   {% endfor %}
   {% endfor %}
   {{ gloss(player_keys) }}

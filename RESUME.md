@@ -1001,3 +1001,37 @@ project during deploy. A cloud build takes about 45 seconds.
   spread the held-out cover rate of the model's side at that gap (or its
   complement), for totals and moneylines the book's belief (the market beat the
   model held out). The reason names model, record and break-even in one sentence.
+
+## The analysis rewritten as a story (2026-09-17)
+
+The reader's verdict on the old notes: "What is the whole 'Direction of travel'
+shit? ... Tell the story of the games, what is each team good / bad at and how
+do they overlap ... STORY > Random Figures", and "get rid of all the emdashes".
+
+* **Removed:** the trend notes (last season's first three games against its
+  last three: stale, noise, bare EPA), the per-table section notes, the
+  contrast notes, the unit-stat notes, the "What to watch" list, and the
+  phrasing banks and sentence builders behind them (`voice`, `notes`,
+  `findings` pruned to the projection and prop prose they still serve).
+* **Added `insight/story.py`.** Figures are grouped into football themes
+  (scoring, throwing, running, protection, turnovers, third down, red zone on
+  offense; the mirror on defense; special teams and penalties). A theme is a
+  strength inside 8 ranks of the top, a weakness inside 8 of the bottom; each
+  side tells its two most extreme of each. A theme's plain-units figure is shown
+  only if that figure's own rank is in the same third, otherwise just the rank.
+  No EPA value is ever printed; efficiency speaks through rank or points a game.
+  Ranks say "in the league" once per sentence.
+* **Where it shows:** the Matchup card (both teams' margins, the two matchups
+  most likely to decide it with what they are worth, who is missing, how thin
+  the sample is); Team Profiles (each team's identity); each offense-vs-defense
+  page (every phase as one side's strength or weakness meeting the other's);
+  Depth (who is missing with the share of the position lost, each designation
+  explained once; starters who barely play, grouped per club); Special teams;
+  players against their position by percentile. Clubs are named by city.
+* **No em dashes anywhere in the prose or the app.** `scripts/read_notes.py`
+  and the render tests now fail on an em dash or a bare `±0.xxx` figure.
+* **Found on the way:** Wednesday's practice report brought players with no
+  game designation ("Unspecified") and missing injury text; NaN is truthy in
+  Jinja, so `or '–'` printed "nan" in the injury table and depth-chart chips.
+  Both go through `missing()` now, and "Unspecified" is never a chip or a
+  "questionable" in prose.

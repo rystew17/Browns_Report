@@ -72,6 +72,12 @@ def problems(sentence: str) -> list[str]:
         faults.append("unfilled template field")
     if "  " in sentence:
         faults.append("double space")
+    # The reader's rules (2026-09-17): no em dashes, and no efficiency figure
+    # printed bare -- a number has to say what it means.
+    if "—" in sentence:
+        faults.append("em dash")
+    if re.search(r"[+−-]0\.\d{3}", sentence):
+        faults.append("bare EPA figure")
     if not sentence[:1].isupper():
         faults.append("does not open on a capital")
     if not sentence.rstrip().endswith((".", "?")):

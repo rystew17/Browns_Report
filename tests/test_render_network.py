@@ -307,6 +307,8 @@ def test_the_written_notes_read_as_english(rendered):
 
     for sentence in sentences:
         assert "{" not in sentence and "}" not in sentence, sentence
+        assert "—" not in sentence, sentence
+        assert not re.search(r"[+−-]0\.\d{3}", sentence), sentence
         assert "  " not in sentence, sentence
         assert sentence[0].isupper(), sentence
         assert sentence.rstrip().endswith((".", "?")), sentence
@@ -363,7 +365,9 @@ def test_projections_page(rendered):
     assert "52.4%" in note
     assert not re.search(r"the close|closed", note)
     # Every driver sentence divides the margin, so it follows the headline.
-    assert note.index(p.favorite) < note.index("points of")
+    from browns_report.insight.story import city
+
+    assert note.index(city(p.favorite)) < note.index("points of")
 
     # The data behind it is listed with the rest of the sources.
     assert any("pbp" in str(row) for row in data.projection_provenance)

@@ -34,6 +34,8 @@ def candidates(data, teams) -> list[players_mod.Candidate]:
             # A card with no designation can carry NaN from its source frame,
             # which reached the page as a crash on `status|lower`.
             status = card.status if isinstance(card.status, str) and card.status.strip() else None
+            if status is not None and status.strip().lower() == "unspecified":
+                status = None
             if card.unit not in PLAYER_UNITS or not card.gsis_id or status in RULED_OUT:
                 continue
             chosen.setdefault(card.gsis_id, players_mod.Candidate(
