@@ -87,16 +87,24 @@ def from_weekly_file(weekly: pd.DataFrame | None) -> list[PlayerInjury]:
         return []
     from browns_report.sources.injury_reports import normalize_practice
 
+    def said(row, column: str) -> str | None:
+        """A published field, or None where the column is empty. Every column
+        here is optional in practice: a player can be given a game status with
+        no practice participation listed, or the other way round, and the gap
+        arrives as NaN, which is truthy."""
+        value = getattr(row, column, None)
+        return value.strip() or None if isinstance(value, str) else None
+
     rows = []
     for row in weekly.itertuples():
-        final = normalize_practice(getattr(row, "practice_status", "") or "")
+        final = normalize_practice(getattr(row, "practice_status", None))
         rows.append(PlayerInjury(
-            team=getattr(row, "team", None), player=getattr(row, "full_name", None),
-            position=getattr(row, "position", None),
-            unit=unit_for_position(getattr(row, "position", None)),
-            gsis_id=getattr(row, "gsis_id", None),
-            status=getattr(row, "report_status", None) or None,
-            injury=getattr(row, "report_primary_injury", None) or None,
+            team=said(row, "team"), player=said(row, "full_name"),
+            position=said(row, "position"),
+            unit=unit_for_position(said(row, "position")),
+            gsis_id=said(row, "gsis_id"),
+            status=said(row, "report_status"),
+            injury=said(row, "report_primary_injury"),
             practice=[("Final", final)] if final else [], practice_final=final,
             source="weekly file"))
     return rows

@@ -50,9 +50,20 @@ GAME_STATUSES = ("Out", "Doubtful", "Questionable")
 _NOT_LISTED = {"", "(-)", "-"}
 
 
-def normalize_practice(text: str) -> str | None:
+def as_published(value: Any) -> str:
+    """The text a source published, or "" where it published nothing.
+
+    A parquet column with a gap carries NaN, not None or "", and NaN is truthy:
+    on 2026-09-20 one row in the league (a cornerback given a Sunday
+    designation with no practice participation listed) reached `.strip()` as a
+    float and stopped the closing build.
+    """
+    return value if isinstance(value, str) else ""
+
+
+def normalize_practice(text: Any) -> str | None:
     """"LP" -> "LP"; "Limited Participation in Practice" -> "LP"; "(-)" -> None."""
-    clean = text.strip()
+    clean = as_published(text).strip()
     if clean in _NOT_LISTED:
         return None
     if clean.upper() in PRACTICE_CODES:
@@ -60,13 +71,13 @@ def normalize_practice(text: str) -> str | None:
     return _NFL_PRACTICE_TEXT.get(clean.lower())
 
 
-def normalize_game_status(text: str) -> str | None:
+def normalize_game_status(text: Any) -> str | None:
     """"QUESTIONABLE" -> "Questionable"; "(-)" and blanks -> None.
 
     Anything else official but outside the three designations (e.g.
     "UNSPECIFIED" for a rest day) is kept, title-cased, rather than dropped.
     """
-    clean = text.strip()
+    clean = as_published(text).strip()
     if clean in _NOT_LISTED:
         return None
     return clean.title()

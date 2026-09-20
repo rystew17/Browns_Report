@@ -220,6 +220,29 @@ def test_club_site_rows_keep_their_progression():
     assert row.practice_final == "DNP"
 
 
+def test_the_weekly_file_reads_a_row_with_only_half_the_report():
+    """The official report gives a player a game status with no practice
+    participation listed, and the other way round. Both arrive from parquet as
+    NaN, which is truthy: the row that read "Questionable" with nothing in the
+    practice column stopped the closing build on 2026-09-20.
+    """
+    weekly = pd.DataFrame([
+        {"team": "CLE", "full_name": "Noah Igbinoghene", "position": "CB",
+         "gsis_id": "00-0036287", "report_status": "Questionable",
+         "report_primary_injury": "Hand", "practice_status": None},
+        {"team": "CLE", "full_name": "Elgton Jenkins", "position": "C",
+         "gsis_id": "00-0035640", "report_status": None,
+         "report_primary_injury": None,
+         "practice_status": "Full Participation in Practice"},
+    ])
+    designated, practiced = injuries_mod.from_weekly_file(weekly)
+    assert (designated.status, designated.injury) == ("Questionable", "Hand")
+    assert designated.practice_final is None and designated.practice == []
+    assert (practiced.status, practiced.injury) == (None, None)
+    assert practiced.practice_final == "FP"
+    assert (practiced.team, practiced.unit) == ("CLE", "OL")
+
+
 def test_sources_merge_with_the_club_site_winning():
     club = injuries_mod.from_club_site([{"club": "CLE", "rows": [
         {"player": "A.J. Player", "position": "WR", "injury": "Knee",

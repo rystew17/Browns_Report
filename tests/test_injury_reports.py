@@ -48,6 +48,14 @@ def test_game_status(raw, status):
     assert ir.normalize_game_status(raw) == status
 
 
+@pytest.mark.parametrize("nothing", [None, float("nan")])
+def test_a_field_a_source_left_empty_is_read_as_nothing_published(nothing):
+    """A gap in a parquet column arrives as NaN, which is truthy: it stopped
+    the closing build on 2026-09-20."""
+    assert ir.normalize_practice(nothing) is None
+    assert ir.normalize_game_status(nothing) is None
+
+
 # -- club site --------------------------------------------------------------
 
 def test_club_site_carries_both_clubs_in_the_matchup(club_reports):
