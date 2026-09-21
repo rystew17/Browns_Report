@@ -228,6 +228,36 @@ def test_a_cached_backtest_is_the_backtest(league, tmp_path):
     assert asdict(first) == asdict(direct) == asdict(again)
 
 
+def test_a_changed_game_model_is_a_new_player_backtest(league):
+    """The box scores stay put when the game model changes, but every player
+    feature built on its projections moves. A key on the outcomes alone served
+    the old record for the new model."""
+    rows, context = league
+    before = players.feature_frame(rows, context)
+    shifted = context.assign(projected_margin=context["projected_margin"] + 3.0)
+    after = players.feature_frame(rows, shifted)
+    assert players.backtest_key(before, 2017) == players.backtest_key(
+        players.feature_frame(rows, context), 2017)
+    assert players.backtest_key(before, 2017) != players.backtest_key(after, 2017)
+
+
+def test_a_derived_cache_is_stale_when_its_columns_or_code_change(tmp_path):
+    from browns_report.projections import cache
+
+    def build_rows(frame):
+        return frame
+
+    key = {"sha256": "abc", "columns": cache.cache_key(["a", "b"], build_rows)}
+    stamp = tmp_path / "stamp.json"
+    stamp.write_text(__import__("json").dumps({"season": 2020, **key}))
+    assert cache.stamp_matches(stamp, key)
+    assert not cache.stamp_matches(stamp, {**key, "columns": cache.cache_key(["a", "b", "c"], build_rows)})
+    assert not cache.stamp_matches(stamp, {**key, "columns": cache.cache_key(["a", "b"], players.box_scores)})
+    # a stamp written before columns were recorded is stale, not a hit
+    stamp.write_text(__import__("json").dumps({"season": 2020, "sha256": "abc"}))
+    assert not cache.stamp_matches(stamp, key)
+
+
 def test_too_little_history_gives_no_backtest(league):
     rows, context = league
     frame = players.feature_frame(rows[rows["season"] == 2013], context)

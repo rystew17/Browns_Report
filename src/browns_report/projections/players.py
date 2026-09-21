@@ -49,6 +49,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
+from browns_report.projections.cache import cache_key, stamp_matches
+
 # Bump when a feature, market or fit changes, so a cached backtest is not
 # served for a model that no longer exists.
 MODEL_VERSION = 3
@@ -762,14 +764,15 @@ def cached_box_scores(corpus, seasons: list[int], cache_dir: Path) -> pd.DataFra
         sha = corpus.manifest("pbp", season)["sha256"]
         target = cache_dir / f"box_{season}.parquet"
         stamp = cache_dir / f"box_{season}.json"
-        if target.exists() and stamp.exists() and json.loads(stamp.read_text()).get("sha256") == sha:
+        key = {"sha256": sha, "columns": cache_key(BOX_COLUMNS, box_scores)}
+        if target.exists() and stamp.exists() and stamp_matches(stamp, key):
             corpus.used[f"pbp/{season}"] = corpus.manifest("pbp", season)
             frames.append(pd.read_parquet(target))
             continue
         pbp = corpus.read("pbp", season, columns=BOX_COLUMNS, refresh=False)
         rows = box_scores(pbp)
         rows.to_parquet(target, index=False)
-        stamp.write_text(json.dumps({"season": season, "sha256": sha}))
+        stamp.write_text(json.dumps({"season": season, **key}))
         frames.append(rows)
     if not frames:
         return box_scores(pd.DataFrame(columns=BOX_COLUMNS))
@@ -801,6 +804,15 @@ def backtest_key(frame: pd.DataFrame, last_test: int) -> str:
     digest.update(f"{MODEL_VERSION}:{FIRST_TEST_SEASON}:{last_test}:{len(history)}".encode())
     digest.update(",".join(sorted(set(history["game_id"]))).encode())
     digest.update(np.round(history[STATS].to_numpy(dtype=float).sum(axis=0), 3).tobytes())
+    # The features too, not just the outcomes: they carry the game model's
+    # held-out projections, so a change to the game model changes every player
+    # backtest while leaving every box score where it was -- and a key on the
+    # outcomes alone served the old record for the new model.
+    features = sorted({c for m in MARKETS for c in m.features} | set(TOUCHDOWN_FEATURES)
+                      | {"projected_margin", "projected_total"})
+    present = [c for c in features if c in history.columns]
+    digest.update(",".join(present).encode())
+    digest.update(pd.util.hash_pandas_object(history[present], index=False).to_numpy().tobytes())
     return digest.hexdigest()[:20]
 
 

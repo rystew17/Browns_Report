@@ -193,3 +193,44 @@ def run(games: pd.DataFrame, frame: pd.DataFrame, *, first_test: int = FIRST_TES
     projections["projected_total"] = total_pred
     projections["home_win_probability"] = win_prob
     return summary, projections
+
+
+def ceiling(games: pd.DataFrame, held_out: pd.DataFrame) -> pd.DataFrame:
+    """How much of the possible gain over "the home team wins" the model and
+    the closing line each captured, season by season.
+
+    The ceiling is an oracle that cheats: it picks the team with the better
+    *final* point differential for the season, which no honest model can know.
+    Its lift over the home-team baseline is what that season's spread of
+    talent allowed, so a season where the model's accuracy fell is read
+    against a ceiling that may have fallen with it -- the Guardians model's
+    "decline" from 59% to 55% turned out to be exactly that.
+
+    Measured 2012-2025 (3,816 games without a tie): baseline 55.6%, oracle
+    69.5%, model 65.1% (68% of the ceiling's lift), closing line 66.4% (78%).
+    The model's gap to the ceiling has no trend (r = -0.08, p = 0.79).
+    """
+    finished = games[games["finished"]]
+    differential: dict[tuple[int, str], float] = {}
+    for side, sign in (("home_team", 1.0), ("away_team", -1.0)):
+        for key, value in (finished.groupby(["season", side])["result"].sum() * sign).items():
+            differential[key] = differential.get(key, 0.0) + float(value)
+    scored = held_out[np.isfinite(held_out["projected_margin"]) & held_out["result"].notna()
+                      & (held_out["result"] != 0)]
+    home_won = scored["result"].to_numpy() > 0
+    home_better = np.array([differential.get((s, h), 0.0) >= differential.get((s, a), 0.0)
+                            for s, h, a in zip(scored["season"], scored["home_team"],
+                                               scored["away_team"])])
+    hits = pd.DataFrame({
+        "season": scored["season"].to_numpy(),
+        "baseline": home_won,
+        "oracle": home_better == home_won,
+        "model": (scored["projected_margin"].to_numpy() > 0) == home_won,
+        "market": (scored["spread_line"].to_numpy() > 0) == home_won,
+    })
+    out = hits.groupby("season").mean() * 100
+    out.insert(0, "games", hits.groupby("season").size())
+    out["ceiling"] = out["oracle"] - out["baseline"]
+    out["model_share"] = (out["model"] - out["baseline"]) / out["ceiling"]
+    out["market_share"] = (out["market"] - out["baseline"]) / out["ceiling"]
+    return out.reset_index()

@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from browns_report.ingest import boundaries
+from browns_report.projections.cache import cache_key, stamp_matches
 
 # Play-by-play with the fields the quarterback ratings need is on the corpus from
 # here on. Schedules go back to 1999, so Elo burns in long before this.
@@ -35,8 +36,12 @@ GAME_COLUMNS = [
     "location", "spread_line", "total_line", "home_moneyline", "away_moneyline",
     "home_spread_odds", "away_spread_odds", "over_odds", "under_odds",
     "home_qb_id", "away_qb_id", "home_qb_name", "away_qb_name",
-    "home_rest", "away_rest", "div_game", "roof", "temp", "wind",
+    "home_rest", "away_rest", "div_game", "roof", "temp", "wind", "stadium_id",
 ]
+# Conditions nflverse records once a game is played. Before then a live build
+# has only a forecast, so a rebuild must not read the measurement either.
+MEASURED_CONDITIONS = ("temp", "wind")
+DECIDED_ROOFS = ("open", "closed")
 
 PASSER_COLUMNS = ["game_id", "season", "season_type", "posteam", "passer_player_id",
                   "passer_player_name", "qb_dropback", "qb_epa", "two_point_attempt"]
@@ -61,6 +66,12 @@ def games(schedule: pd.DataFrame, *, as_of: datetime) -> pd.DataFrame:
     frame["finished"] = frame["game_id"].isin(final_ids)
     for column in ("home_score", "away_score", "result", "total"):
         frame.loc[~frame["finished"], column] = np.nan
+    for column in MEASURED_CONDITIONS:
+        if column in frame.columns:
+            frame.loc[~frame["finished"], column] = np.nan
+    # A retractable roof is decided on the day; before it the schedule leaves it blank.
+    if "roof" in frame.columns:
+        frame.loc[~frame["finished"] & frame["roof"].isin(DECIDED_ROOFS), "roof"] = ""
     frame["neutral"] = frame["location"].eq("Neutral")
     frame = frame.sort_values(["kickoff_utc", "game_id"], kind="mergesort")
     return frame.reset_index(drop=True)
@@ -123,7 +134,8 @@ def _cached_passers(corpus, seasons: list[int], cache_dir: Path) -> pd.DataFrame
         sha = corpus.manifest("pbp", season)["sha256"]
         target = cache_dir / f"passers_{season}.parquet"
         stamp = cache_dir / f"passers_{season}.json"
-        if target.exists() and stamp.exists() and json.loads(stamp.read_text()).get("sha256") == sha:
+        key = {"sha256": sha, "columns": cache_key(PASSER_COLUMNS, passer_games)}
+        if target.exists() and stamp.exists() and stamp_matches(stamp, key):
             # A cache hit skips reading the play-by-play, so its manifest is
             # recorded by hand: the projection still rests on that file, and the
             # report's audit appendix has to say so.
@@ -133,7 +145,7 @@ def _cached_passers(corpus, seasons: list[int], cache_dir: Path) -> pd.DataFrame
         pbp = corpus.read("pbp", season, columns=PASSER_COLUMNS, refresh=False)
         rows = passer_games(pbp)
         rows.to_parquet(target, index=False)
-        stamp.write_text(json.dumps({"season": season, "sha256": sha}))
+        stamp.write_text(json.dumps({"season": season, **key}))
         frames.append(rows)
     if not frames:
         return passer_games(pd.DataFrame(columns=PASSER_COLUMNS))

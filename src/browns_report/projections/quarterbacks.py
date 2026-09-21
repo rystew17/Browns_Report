@@ -45,6 +45,11 @@ EXPERIENCE_PRIOR = (
 )
 VETERAN_PRIOR = 0.044
 
+# How much last season's league EPA per dropback counts toward this season's
+# baseline, in dropbacks: about one week of league passing. Chosen before the
+# held-out comparison was run, not tuned on it.
+LEAGUE_PRIOR_DROPBACKS = 1200.0
+
 
 @dataclass(frozen=True)
 class QuarterbackParams:
@@ -96,8 +101,6 @@ def walk(games: pd.DataFrame, passers: pd.DataFrame,
     home_qb = games["home_qb_id"].to_numpy(dtype=object)
     away_qb = games["away_qb_id"].to_numpy(dtype=object)
 
-    league = (passers.groupby("season")["qb_epa"].sum()
-              / passers.groupby("season")["dropbacks"].sum()).to_dict()
     by_game = {gid: rows for gid, rows in passers.groupby("game_id", sort=False)}
 
     evidence: dict[str, float] = {}      # decayed EPA above league
@@ -106,6 +109,17 @@ def walk(games: pd.DataFrame, passers: pd.DataFrame,
     last_season: dict[str, int] = {}
     usual: dict[str, float] = {}
     last_starter: dict[str, str] = {}
+    # The league baseline a passer is measured against, as of each game: this
+    # season's games so far, leaning on last season's average early on. A
+    # whole-season average read weeks that had not been played yet.
+    league_epa: dict[int, float] = {}
+    league_dropbacks: dict[int, float] = {}
+
+    def league_average(year: int) -> float:
+        db = league_dropbacks.get(year - 1, 0.0)
+        prior = league_epa.get(year - 1, 0.0) / db if db else 0.0
+        return ((league_epa.get(year, 0.0) + LEAGUE_PRIOR_DROPBACKS * prior)
+                / (league_dropbacks.get(year, 0.0) + LEAGUE_PRIOR_DROPBACKS))
 
     out = {name: np.zeros(n) for name in ("home_rating", "away_rating", "home_usual", "away_usual")}
     starters = {"home": np.empty(n, dtype=object), "away": np.empty(n, dtype=object)}
@@ -145,7 +159,9 @@ def walk(games: pd.DataFrame, passers: pd.DataFrame,
         rows = by_game.get(game_ids[i])
         if rows is None:
             continue
-        baseline = league.get(year, 0.0)
+        league_epa[year] = league_epa.get(year, 0.0) + float(rows["qb_epa"].sum())
+        league_dropbacks[year] = league_dropbacks.get(year, 0.0) + float(rows["dropbacks"].sum())
+        baseline = league_average(year)
         for row in rows.itertuples(index=False):
             qb = row.passer_player_id
             evidence[qb] = params.decay * evidence.get(qb, 0.0) + (row.qb_epa - baseline * row.dropbacks)

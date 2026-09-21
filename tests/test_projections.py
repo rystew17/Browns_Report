@@ -16,6 +16,7 @@ import pytest
 
 from browns_report.projections import (backtest, distribution, elo, engine, history, model,
                                        quarterbacks, scoring)
+from browns_report.projections import attach as attach_mod
 
 
 def _games(rows, *, finished=True):
@@ -71,6 +72,58 @@ def test_a_score_after_the_cutoff_is_withheld_from_the_walk():
     games = history.games(schedule, as_of=datetime(2026, 9, 16, tzinfo=timezone.utc))
     late = games.set_index("game_id").loc["late"]
     assert not late.finished and np.isnan(late.result)
+
+
+def test_a_rebuild_cannot_read_the_weather_or_roof_recorded_after_kickoff():
+    """A live build has a forecast and an undecided roof; the schedule fills in
+    the measured wind and the roof's position after the game. A rebuild as of
+    before kickoff must see what the live build saw."""
+    schedule = pd.DataFrame({
+        "game_id": ["early", "late"], "season": [2026, 2026], "game_type": ["REG", "REG"],
+        "week": [1, 2], "gameday": ["2026-09-13", "2026-09-20"], "gametime": ["13:00", "13:00"],
+        "home_team": ["B", "B"], "away_team": ["A", "A"],
+        "home_score": [20, 30], "away_score": [10, 0], "result": [10, 30], "total": [30, 30],
+        "location": ["Home", "Home"], "roof": ["closed", "closed"],
+        "wind": [np.nan, 14.0], "temp": [np.nan, 61.0],
+    })
+    games = history.games(schedule, as_of=datetime(2026, 9, 16, tzinfo=timezone.utc)).set_index("game_id")
+    assert np.isnan(games.loc["late", "wind"]) and np.isnan(games.loc["late", "temp"])
+    assert games.loc["late", "roof"] == "" and games.loc["early", "roof"] == "closed"
+
+
+def test_an_undecided_roof_counts_as_closed_as_often_as_that_stadium_closes_it():
+    games = _games([(2020, "A", "B", 20, 17)] * 5)
+    games["stadium_id"] = ["S", "S", "S", "S", "S"]
+    games["roof"] = ["closed", "closed", "closed", "open", ""]
+    games.loc[4, "finished"] = False
+    share = model.indoor_share(games)
+    assert list(share[:4]) == [1.0, 1.0, 1.0, 0.0] and share[4] == 0.75
+    # and only the open share of the wind is felt
+    frame = model.features(games, pd.DataFrame(columns=["game_id", "season", "posteam",
+                                                         "passer_player_id", "dropbacks", "qb_epa"]))
+    assert frame.loc[4, "wind"] == pytest.approx(0.25 * 5.0)
+
+
+def test_a_stadium_never_seen_open_or_closed_leans_on_the_league():
+    games = _games([(2020, "A", "B", 20, 17)] * 3)
+    games["stadium_id"] = ["S", "S", "NEW"]
+    games["roof"] = ["closed", "open", ""]
+    games.loc[2, "finished"] = False
+    assert model.indoor_share(games)[2] == 0.5
+
+
+@pytest.mark.parametrize("text, mph", [("9 mph", 9.0), ("5 to 10 mph", 7.5), (None, None), ("", None)])
+def test_the_forecast_wind_is_read_as_published(text, mph):
+    assert attach_mod.forecast_wind({"wind_speed": text}) == mph
+
+
+def test_the_projected_game_takes_the_forecast_wind_and_no_other_game_does():
+    games = _games([(2020, "A", "B", 20, 17), (2020, "A", "B", 20, 17)])
+    games.loc[1, ["finished", "wind"]] = [False, np.nan]
+    served = attach_mod.with_forecast(games, "g1", {"wind_speed": "18 mph"})
+    assert served.loc[1, "wind"] == 18.0 and served.loc[0, "wind"] == 5.0
+    assert np.isnan(games.loc[1, "wind"])       # the history itself is untouched
+    assert attach_mod.with_forecast(games, "g1", None) is games
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +323,50 @@ def test_no_result_reaches_its_own_projection_or_any_earlier_one():
     assert not np.allclose(first.projected_margin[later], second.projected_margin[later])
 
 
+def _season_with_passers(seed=5):
+    rng = np.random.default_rng(seed)
+    teams = [f"T{i}" for i in range(6)]
+    rows = []
+    for season in (2020, 2021):
+        for _ in range(60):
+            h, a = rng.choice(teams, 2, replace=False)
+            rows.append((season, h, a, int(rng.integers(0, 40)), int(rng.integers(0, 40))))
+    games = _games(rows)
+    games["home_qb_id"] = "qb_" + games["home_team"]
+    games["away_qb_id"] = "qb_" + games["away_team"]
+    passers = pd.DataFrame([
+        {"game_id": g.game_id, "season": g.season, "posteam": team,
+         "passer_player_id": f"qb_{team}", "dropbacks": 35,
+         "qb_epa": float(rng.normal(0, 8))}
+        for g in games.itertuples() for team in (g.home_team, g.away_team)])
+    return games, passers
+
+
+def test_no_later_game_moves_an_earlier_feature():
+    """The test the Guardians handoff asks for: two histories identical through
+    one game and different only after it, and every feature through that game
+    must come out exactly the same.
+
+    The quarterback walk measured every passer against his *whole season's*
+    league average, so a week-3 rating read weeks 4 to 18 -- in every backtest
+    and every training row -- while a live build could only read the weeks
+    played. The score-only leak test above could not see it: it passes no
+    passers, so the quarterback walk never ran.
+    """
+    games, passers = _season_with_passers()
+    pivot = int(np.flatnonzero((games.season == 2021).to_numpy())[20])
+    later = set(games.loc[pivot + 1:, "game_id"])
+    changed = passers.copy()
+    changed.loc[changed["game_id"].isin(later), "qb_epa"] += 25.0
+    first = model.features(games, passers)
+    second = model.features(games, changed)
+    numeric = [c for c in first.columns if first[c].dtype.kind == "f"]
+    upto = slice(0, pivot)
+    pd.testing.assert_frame_equal(first.loc[upto, numeric], second.loc[upto, numeric])
+    # and the change does reach the games after it, or this proves nothing
+    assert not np.allclose(first.loc[pivot + 2:, "qb_combined"], second.loc[pivot + 2:, "qb_combined"])
+
+
 def test_the_disagreement_record_reads_the_band_the_gap_falls_in():
     held_out = pd.DataFrame({
         "projected_margin": [5.0] * 40 + [0.5] * 40,
@@ -316,3 +413,19 @@ def test_the_weeks_slate_matches_each_games_own_projection():
     first = week.iloc[0]
     assert first.projected_margin == pytest.approx(alone.game.margin)
     assert first.projected_total == pytest.approx(alone.game.total)
+
+
+def test_the_ceiling_is_the_oracle_that_knows_each_seasons_final_differential():
+    # A: +30, +3 (winning away), -17 -> +16 for the season, so the oracle picks A.
+    games = _games([(2020, "A", "B", 30, 0), (2020, "B", "A", 7, 10), (2020, "A", "B", 3, 20)])
+    held = games[["game_id", "season", "home_team", "away_team", "result", "spread_line"]].copy()
+    held["spread_line"] = [3.0, -3.0, -3.0]
+    held["projected_margin"] = [1.0, 1.0, 1.0]         # always the home team
+    (row,) = backtest.ceiling(games, held).to_dict("records")
+    assert row["games"] == 3
+    assert row["baseline"] == pytest.approx(100 / 3)    # home won once
+    assert row["oracle"] == pytest.approx(200 / 3)      # A won twice of three
+    assert row["model"] == pytest.approx(100 / 3)
+    assert row["market"] == pytest.approx(100.0)
+    assert row["ceiling"] == pytest.approx(100 / 3)
+    assert row["model_share"] == pytest.approx(0.0) and row["market_share"] == pytest.approx(2.0)

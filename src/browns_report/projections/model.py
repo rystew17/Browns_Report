@@ -59,7 +59,9 @@ SPREAD_LABELS = {
 
 SPREAD_ALPHA = 10.0
 TOTAL_ALPHA = 1.0
-# Wind is recorded for 94% of outdoor games; the rest take a typical breeze.
+# A game with no wind figure takes a typical breeze: 8.0 mph is the median of
+# the recorded wind in finished open-air games, 1999-2025 (recorded for 95% of
+# them; the mean is 8.5). Checked against the corpus on 2026-09-20.
 DEFAULT_WIND = 8.0
 
 
@@ -75,10 +77,9 @@ def features(games: pd.DataFrame, passers: pd.DataFrame, params: Params = Params
     elo = elo_mod.walk(games, params.elo)
     qbs = qb_mod.walk(games, passers, params.quarterbacks)
     scoring = scoring_mod.walk(games, params.scoring)
-    roof = games["roof"].fillna("outdoors").astype(str).str.lower()
-    indoor = roof.isin(["dome", "closed"]).astype(float).to_numpy()
+    indoor = indoor_share(games)
     wind = pd.to_numeric(games["wind"], errors="coerce").to_numpy(dtype=float)
-    wind = np.where(indoor == 1, 0.0, np.where(np.isfinite(wind), wind, DEFAULT_WIND))
+    wind = (1.0 - indoor) * np.where(np.isfinite(wind), wind, DEFAULT_WIND)
     frame = pd.DataFrame({
         "home_field": elo.home_field,
         "strength": elo.edge,
@@ -94,6 +95,35 @@ def features(games: pd.DataFrame, passers: pd.DataFrame, params: Params = Params
         "away_qb_rating": qbs.away_rating,
     })
     return frame
+
+
+def indoor_share(games: pd.DataFrame) -> np.ndarray:
+    """1 under a roof, 0 in the open, and for a retractable roof not yet decided
+    the share of that stadium's earlier games played closed.
+
+    The model learns from games whose roof was recorded open or closed, but
+    before kickoff the schedule leaves a retractable roof blank, which read as
+    open air: a projection priced a game the stadium plays closed nearly nine
+    times in ten (2015-2025) as if it were outdoors in an 8 mph breeze.
+    """
+    roof = games["roof"].fillna("outdoors").astype(str).str.lower().to_numpy()
+    stadium = (games["stadium_id"].astype(str).to_numpy() if "stadium_id" in games
+               else np.full(len(games), ""))
+    finished = games["finished"].to_numpy(dtype=bool)
+    out = np.where(np.isin(roof, ["dome", "closed"]), 1.0, 0.0)
+    closed: dict[str, list[int]] = {}
+    league = [0, 0]
+    for i in range(len(games)):
+        if roof[i] == "":
+            seen = closed.get(stadium[i])
+            counts = seen if seen and seen[1] else league
+            out[i] = counts[0] / counts[1] if counts[1] else 0.0
+        elif finished[i] and roof[i] in ("open", "closed"):
+            counts = closed.setdefault(stadium[i], [0, 0])
+            shut = int(roof[i] == "closed")
+            counts[0] += shut; counts[1] += 1
+            league[0] += shut; league[1] += 1
+    return out
 
 
 @dataclass

@@ -9,6 +9,8 @@ without one and says why, rather than stopping the whole build.
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from browns_report.ingest.corpus import Corpus
@@ -44,6 +46,34 @@ def candidates(data, teams) -> list[players_mod.Candidate]:
     return list(chosen.values())
 
 
+def forecast_wind(forecast: dict | None) -> float | None:
+    """The kickoff-hour wind NWS publishes, in mph: "9 mph", or "5 to 10 mph"
+    taken at its middle."""
+    text = (forecast or {}).get("wind_speed")
+    if not isinstance(text, str):
+        return None
+    numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
+    return sum(numbers) / len(numbers) if numbers else None
+
+
+def with_forecast(games: pd.DataFrame, game_id: str, forecast: dict | None) -> pd.DataFrame:
+    """The history with the target game's wind taken from the forecast.
+
+    The totals model learned wind from the figure recorded after each game, and
+    an unplayed game has none, so every projection used to take the typical
+    8 mph: the wind term never moved a projection it was fitted to move. Held
+    out on 2012-2025, knowing the real wind is worth 0.034 points of total
+    error. A forecast is noisier than a measurement, so it recovers only part
+    of that, but it is the figure a live build actually has.
+    """
+    wind = forecast_wind(forecast)
+    if wind is None:
+        return games
+    games = games.copy()
+    games.loc[games["game_id"] == game_id, "wind"] = wind
+    return games
+
+
 def attach(settings, bundle, data, *, corpus: Corpus | None = None) -> list[str]:
     """Project the bundle's game onto `data`; returns any warnings."""
     corpus = corpus or Corpus(settings.data_dir / "corpus")
@@ -51,7 +81,8 @@ def attach(settings, bundle, data, *, corpus: Corpus | None = None) -> list[str]
     try:
         past = history.load(corpus, as_of=bundle.as_of, cache_dir=cache_dir,
                             last_season=bundle.game.season)
-        projection = engine.project(past.games, past.passers, bundle.game.game_id)
+        games = with_forecast(past.games, bundle.game.game_id, bundle.forecast)
+        projection = engine.project(games, past.passers, bundle.game.game_id)
     except (KeyError, ValueError, FileNotFoundError) as exc:
         data.projection = None
         data.projection_detail = None
