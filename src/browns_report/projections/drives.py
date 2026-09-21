@@ -52,7 +52,8 @@ import pandas as pd
 
 DRIVE_COLUMNS = ["game_id", "season", "season_type", "fixed_drive", "posteam", "defteam",
                  "play_type", "yardline_100", "qtr", "score_differential",
-                 "posteam_score", "posteam_score_post", "defteam_score", "defteam_score_post"]
+                 "posteam_score", "posteam_score_post", "defteam_score", "defteam_score_post",
+                 "qb_dropback"]
 SCRIMMAGE = ("run", "pass", "punt", "field_goal", "qb_kneel", "qb_spike", "no_play")
 CLOCK_ONLY = ("qb_kneel", "qb_spike")
 # Starting spots are grouped ten yards at a time: fine enough to separate a
@@ -66,32 +67,49 @@ GARBAGE_MARGIN = 16
 def drive_table(pbp: pd.DataFrame) -> pd.DataFrame:
     """One row per drive: who had it, where it started, and what it was worth."""
     columns = ["game_id", "season", "drive", "offense", "defense", "start", "points",
-               "competitive"]
+               "competitive", "qtr", "score_differential", "dropbacks", "rushes"]
     if pbp.empty:
         return pd.DataFrame(columns=columns)
     plays = pbp[pbp["season_type"].isin(["REG", "POST"]) & pbp["fixed_drive"].notna()
                 & pbp["posteam"].notna()]
     keys = ["game_id", "fixed_drive"]
+    # Scores are read from the drive's own offense's side on every row. After a
+    # return touchdown the try's row names the scoring defense as `posteam`,
+    # and reading `posteam_score` there mixed the two teams' scores: 47 drives
+    # a season came out worth -20 or +21 points.
+    offense = plays.groupby(keys, sort=False)["posteam"].transform("first")
+    same = plays["posteam"].eq(offense)
+    plays = plays.assign(
+        off_pre=np.where(same, plays["posteam_score"], plays["defteam_score"]),
+        off_post=np.where(same, plays["posteam_score_post"], plays["defteam_score_post"]),
+        def_pre=np.where(same, plays["defteam_score"], plays["posteam_score"]),
+        def_post=np.where(same, plays["defteam_score_post"], plays["posteam_score_post"]))
     first = plays.groupby(keys, sort=False).first()
     last = plays.groupby(keys, sort=False).last()
     snaps = plays[plays["play_type"].isin(SCRIMMAGE)]
     opening = snaps.groupby(keys, sort=False).first()
     clock_only = (snaps.assign(clock=snaps["play_type"].isin(CLOCK_ONLY))
                   .groupby(keys, sort=False)["clock"].all())
+    # Volume per drive, for the possession simulation's props figures: a
+    # dropback is a pass play, a sack or a scramble; a rush is a designed run.
+    volume = (snaps.assign(dropbacks=snaps["qb_dropback"].fillna(0).eq(1),
+                           rushes=snaps["play_type"].eq("run") & ~snaps["qb_dropback"].fillna(0).eq(1))
+              .groupby(keys, sort=False)[["dropbacks", "rushes"]].sum())
     out = pd.DataFrame({
         "season": first["season"],
         "offense": first["posteam"],
         "defense": first["defteam"],
-        "points": ((last["posteam_score_post"] - first["posteam_score"])
-                   - (last["defteam_score_post"] - first["defteam_score"])),
+        "points": ((last["off_post"] - first["off_pre"]) - (last["def_post"] - first["def_pre"])),
     })
     out = out.join(opening[["yardline_100", "qtr", "score_differential"]], how="inner")
+    out = out.join(volume, how="left")
     out = out[out["points"].notna() & out["yardline_100"].notna()]
     garbage = ((out["qtr"] >= GARBAGE_QUARTER) & (out["score_differential"].abs() > GARBAGE_MARGIN))
     out["competitive"] = ~(garbage | clock_only.reindex(out.index).fillna(False).to_numpy())
     out = out.reset_index().rename(columns={"fixed_drive": "drive", "yardline_100": "start"})
     out["start"] = out["start"].astype(float)
     out["points"] = out["points"].astype(float)
+    out[["dropbacks", "rushes"]] = out[["dropbacks", "rushes"]].fillna(0).astype(float)
     return out[columns]
 
 

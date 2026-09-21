@@ -13,7 +13,8 @@ def _play(drive, posteam, defteam, play_type, yardline, pos_score, pos_post, def
     return dict(game_id="g", season=2024, season_type=season_type, fixed_drive=drive,
                 posteam=posteam, defteam=defteam, play_type=play_type, yardline_100=yardline,
                 qtr=qtr, score_differential=diff, posteam_score=pos_score,
-                posteam_score_post=pos_post, defteam_score=def_score, defteam_score_post=def_post)
+                posteam_score_post=pos_post, defteam_score=def_score, defteam_score_post=def_post,
+                qb_dropback=1.0 if play_type == "pass" else 0.0)
 
 
 def test_a_drive_starts_at_its_first_snap_and_is_worth_its_net_points():
@@ -23,8 +24,10 @@ def test_a_drive_starts_at_its_first_snap_and_is_worth_its_net_points():
         _play(1, "A", "B", "run", 75, 0, 0, 0, 0),
         _play(1, "A", "B", "pass", 10, 0, 6, 0, 0),
         _play(1, "A", "B", "extra_point", 15, 6, 7, 0, 0),
-        # B throws a pick six: -7 for B's drive.
-        _play(2, "B", "A", "pass", 60, 0, 0, 7, 14),
+        # B throws a pick six: -7 for B's drive -- and the try's row names A,
+        # the scoring side, as the team with the ball.
+        _play(2, "B", "A", "pass", 60, 0, 0, 7, 13),
+        _play(2, "A", "B", "extra_point", 15, 13, 14, 0, 0),
         # A returns the next kickoff for a touchdown: no snap, so no rated drive.
         _play(3, "A", "B", "kickoff", 35, 14, 20, 0, 0),
         # Garbage time, and a drive of nothing but kneels.
@@ -35,6 +38,7 @@ def test_a_drive_starts_at_its_first_snap_and_is_worth_its_net_points():
     assert list(table.index) == [1, 2, 4, 5]
     assert table.loc[1, "start"] == 75 and table.loc[1, "points"] == 7
     assert table.loc[2, "points"] == -7
+    assert (table.loc[1, "dropbacks"], table.loc[1, "rushes"]) == (1, 1)
     assert table.loc[1, "competitive"] and table.loc[2, "competitive"]
     assert not table.loc[4, "competitive"] and not table.loc[5, "competitive"]
 
