@@ -1084,3 +1084,23 @@ started.
 Deployment gotcha: `scripts/deploy.sh` fails under Git Bash (MSYS rewrites
 `/gcs`; `MSYS_NO_PATHCONV=1` breaks gcloud's launcher). Use `deploy.cmd`, which
 reads ACCESS_TOKEN from `.env`.
+
+## 2026-09-21: drive-level model -- tested, not adopted
+
+`projections/drives.py` rates each team per drive (offense and defense against an
+as-of table of what each starting spot is worth, plus a field-position rating),
+with garbage time as a variant. The test was pre-registered in
+`scripts/experiments/drive_model.py` and committed (a09fd8c) before it ran: 12
+variants (rate x garbage time x add/replace), tuned on 2012-2015, one confirmation
+run on 2016-2025, adopt only at z >= 2.
+
+The current model beat every variant in the tuning window on both targets
+(spread 10.554 vs best 10.559; total 10.753 vs best 10.763), so the rule stopped
+it there. Replacing Elo with drive ratings cost 0.4 points of spread error.
+Dropping garbage time hurt every variant slightly. Result file:
+`scripts/experiments/drive_model_result.json`. Nothing in the report changed.
+
+Reading: at game level, points-per-game Elo plus quarterback ratings already carry
+what drive ratings measure. If the drive grain pays anywhere it is more likely in
+the *shape* of outcomes (a possession simulation for key numbers, totals and
+player props under game script) than in the mean -- a separate, pre-registered test.

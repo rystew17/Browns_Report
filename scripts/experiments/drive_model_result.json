@@ -1,0 +1,71 @@
+{
+  "variants": {
+    "0.005|False|add": {
+      "spread": 10.565165901259737,
+      "total": 10.763312414992077
+    },
+    "0.005|False|replace": {
+      "spread": 10.985805590668095,
+      "total": 10.802718696027174
+    },
+    "0.005|True|add": {
+      "spread": 10.565938793583179,
+      "total": 10.768481424556732
+    },
+    "0.005|True|replace": {
+      "spread": 10.948565555460199,
+      "total": 10.81899980314867
+    },
+    "0.01|False|add": {
+      "spread": 10.5590555093386,
+      "total": 10.763700813161464
+    },
+    "0.01|False|replace": {
+      "spread": 10.980755445287873,
+      "total": 10.81232827907083
+    },
+    "0.01|True|add": {
+      "spread": 10.566178102565672,
+      "total": 10.771333802112393
+    },
+    "0.01|True|replace": {
+      "spread": 10.957912963559249,
+      "total": 10.827641004251474
+    },
+    "0.02|False|add": {
+      "spread": 10.558475335176787,
+      "total": 10.76260636984457
+    },
+    "0.02|False|replace": {
+      "spread": 10.975294422733157,
+      "total": 10.826041269500163
+    },
+    "0.02|True|add": {
+      "spread": 10.567261816044015,
+      "total": 10.771884637462364
+    },
+    "0.02|True|replace": {
+      "spread": 10.966181856812902,
+      "total": 10.831854086008619
+    }
+  },
+  "tuning_current": {
+    "spread": 10.553582614551686,
+    "total": 10.753364591919345
+  },
+  "chosen": {
+    "spread": null,
+    "total": null
+  },
+  "confirmation_current": {
+    "spread": 10.016309935114274,
+    "total": 10.583416724282312,
+    "market_spread": 9.777073524085477,
+    "market_total": 10.437884824339008,
+    "games": 2761
+  },
+  "decision": {
+    "spread": "current model won the tuning window; no drive model",
+    "total": "current model won the tuning window; no drive model"
+  }
+}

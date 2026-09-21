@@ -26,6 +26,21 @@ is measured, not argued.
 Everything is walked forward one game at a time, so every figure a game sees
 is built from games already played -- including the table of what a starting
 spot is worth.
+
+**Result: not adopted.** Tested under a pre-registered plan
+(`scripts/experiments/drive_model.py`, committed before it ran). In the
+2012-2015 tuning window the current model beat all twelve variants on both
+targets, so no confirmation run was made:
+
+    tuning 2012-2015                 spread   total
+    current model                    10.554   10.753
+    best drive variant, added        10.559   10.763   (rate 0.02, garbage kept)
+    best drive variant, replacing    10.949   10.803   (spread: garbage dropped)
+
+On their own, drive ratings trail Elo by 0.4 points of spread error; added to
+it, they carry nothing Elo and the quarterback ratings do not already have.
+Dropping garbage-time drives made every variant slightly worse. Kept in the
+repository so nobody rebuilds it on instinct; not used by any projection.
 """
 
 from __future__ import annotations
