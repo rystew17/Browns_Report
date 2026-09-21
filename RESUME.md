@@ -1140,3 +1140,11 @@ the script.
 Known simulation limits: drive index as the clock; sudden-death overtime up to
 four drives; lopsided or very low projections drift up to ~3 points before
 recentring; simulated spread (~15 pts) is wider than real (~13.3).
+
+### Run logs, retry and rebuild (2026-09-21, revision browns-report-00010)
+
+- Every run prints each line as `[<run_id>] line` to Cloud Run's log and saves `data/schedule/logs/<run_id>.log` in the bucket (`/api/log/<run_id>`, token-gated).
+- A scheduled run retries its failed step once while its slot is open (`MAX_ATTEMPTS = 2`); the props snapshot is never retaken. Transient failures only: a bug fails twice.
+- `/api/rebuild/<run_id>`: a failed slot with no report is listed on the page for any game and can be rebuilt as of the slot's close (`build --game-id --as-of`), reading the snapshot it took and spending nothing. Not live, so no kickoff forecast (typical wind).
+- Sunday 2026-09-20's hand rebuild is recorded in the live run log as run a1b2c3d4e5f6 (`rebuild_of` e0b616f11e95); the failure entry is untouched.
+- Checked end to end in the browser against a scratch data folder: banner, log link, rebuild, banner cleared.
