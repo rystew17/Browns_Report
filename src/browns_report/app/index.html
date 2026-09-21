@@ -62,6 +62,10 @@
       <thead><tr><th>Scheduled build</th><th>Window</th><th>Runs</th></tr></thead>
       <tbody></tbody>
     </table>
+    <div id="unrecovered" style="display:none;margin-top:10px">
+      <p><b>A scheduled build failed.</b> The props snapshot it took is kept, so a rebuild spends no credits: it writes the report the slot should have, as of the slot's close. Read the log first if the same failure would happen again.</p>
+      <div id="unrecovered-list"></div>
+    </div>
     <p class="muted">The report builds itself on Friday evening and again with a closing props snapshot about 15 minutes before kickoff. Nothing else runs on a schedule.</p>
   </div>
 
@@ -109,6 +113,9 @@ async function loadStatus() {
       const runs = s.runs.length
         ? s.runs.map(r => `<span class="pill ${esc(r.status)}">${esc(r.status)}</span> ${esc(r.started)}`
             + (r.report ? ` · <a href="/report/${encodeURIComponent(r.report)}" target="_blank" rel="noopener">open</a>` : "")
+            + (r.attempts > 1 ? ` · ${esc(r.attempts)} attempts` : "")
+            + (r.rebuild_of ? " · rebuilt" : "")
+            + (r.log ? ` · <a href="/api/log/${encodeURIComponent(r.run_id)}" target="_blank" rel="noopener">log</a>` : "")
             + (r.error ? `<div class="muted">${esc(r.error)}</div>` : "")).join("<br>")
         : (s.open_now ? '<span class="pill open">due now</span>' : '<span class="muted">not yet</span>');
       const name = s.name === "close" ? "Closing snapshot" : "Friday evening";
@@ -116,6 +123,20 @@ async function loadStatus() {
     }).join("");
     $("slots").style.display = "";
   }
+  const failed = data.unrecovered || [];
+  $("unrecovered").style.display = failed.length ? "" : "none";
+  $("unrecovered-list").innerHTML = failed.map(f =>
+    `<div style="margin:6px 0"><b>${esc(f.game_id)}</b> · ${f.slot === "close" ? "closing snapshot" : "Friday evening"}`
+    + (f.log ? ` · <a href="/api/log/${encodeURIComponent(f.run_id)}" target="_blank" rel="noopener">log</a>` : "")
+    + (f.error ? `<div class="muted">${esc(f.error)}</div>` : "")
+    + `<button class="rebuild" data-run="${esc(f.run_id)}" style="margin-top:4px">Rebuild as of the slot</button></div>`).join("");
+  document.querySelectorAll("button.rebuild").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const res = await fetch(`/api/rebuild/${encodeURIComponent(b.dataset.run)}`, {method: "POST"});
+    const body = await res.json();
+    if (!body.job_id) { b.disabled = false; setStatus(body.error || "Could not start the rebuild.", "err"); return; }
+    follow(body.job_id, res.status === 409);
+  });
   const c = data.credits;
   if (c) {
     $("credits").className = "";

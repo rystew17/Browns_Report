@@ -11,21 +11,30 @@ On Cloud Run an instance lives only while a request is in flight. A build
 started from a phone is kept alive by the phone's event stream; a scheduled
 build is kept alive by `/api/tick` itself, which holds Cloud Scheduler's
 request open until the build finishes rather than answering first.
+
+Every run leaves its whole output behind twice: printed to Cloud Run's log as
+it happens (which survives an instance killed mid-build) and saved as
+`schedule/logs/<run>.log` in the bucket (which the page links to). On
+2026-09-20 the closing build's traceback existed only in the instance's
+memory, and was nearly lost with it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 import secrets
 import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, PlainTextResponse,
+                               StreamingResponse)
 
 from browns_report.app import schedule
 from browns_report.config import TEAM_ABBR, load_settings
@@ -44,6 +53,7 @@ class Job:
     lines: list[str] = field(default_factory=list)
     output_path: str | None = None
     error: str | None = None
+    failed_step: int | None = None     # index into the steps of the last attempt
     started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     # One queue per listener: a single shared queue split each line between
     # two watchers, and the one that missed the terminator waited forever.
@@ -60,6 +70,27 @@ JOBS: dict[str, Job] = {}
 
 def _settings():
     return load_settings()
+
+
+RUN_ID = re.compile(r"^[0-9a-f]{12}$")
+# A scheduled run tries its failed step once more if its slot is still open. A
+# retry cures what goes away (a source timing out, an instance reclaimed), not a
+# bug, which fails the same way twice; for that there is the log and a rebuild.
+MAX_ATTEMPTS = 2
+
+
+def log_path(data_dir: Path, run_id: str) -> Path:
+    return schedule.log_path(data_dir).parent / "logs" / f"{run_id}.log"
+
+
+def _save_log(job: Job) -> None:
+    """The run's output so far, written whole: gcsfuse shows a file once closed."""
+    try:
+        path = log_path(_settings().data_dir, job.id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(job.lines) + "\n", encoding="utf-8")
+    except OSError as exc:            # a log that cannot be written must not fail the run
+        print(f"[{job.id}] could not save the run log: {exc}", flush=True)
 
 
 def _running() -> Job | None:
@@ -81,12 +112,17 @@ async def _run_steps(job: Job, steps: list[list[str]]) -> None:
                 continue
             if line.endswith(".html"):
                 job.output_path = line.strip()
+            print(f"[{job.id}] {line}", flush=True)
             job.publish(line)
         await process.wait()
+        _save_log(job)
         if process.returncode != 0:
             job.status = "failed"
             job.error = _why_it_died(process.returncode, args[0])
+            job.failed_step = steps.index(args)
+            print(f"[{job.id}] failed: {job.error}", flush=True)
             job.publish(f"__FAILED__ {job.error}")
+            _save_log(job)
             return
     builds = any(args[0] == "build" for args in steps)
     if job.output_path or not builds:
@@ -208,13 +244,105 @@ async def tick() -> JSONResponse:
                                         "started_at": now.isoformat()})
     job = Job(id=run_id, label=f"{slot} slot")
     JOBS[job.id] = job
-    await _run_steps(job, steps)
+    shuts = next(s.shuts for s in schedule.slots(game.kickoff_utc) if s.name == slot)
+    attempts = 0
+    remaining = steps
+    while True:
+        attempts += 1
+        await _run_steps(job, remaining)
+        if (job.status == "done" or job.failed_step is None or attempts >= MAX_ATTEMPTS
+                or datetime.now(timezone.utc) >= shuts):
+            break
+        remaining = remaining[job.failed_step:]
+        job.status, job.error, job.failed_step = "running", None, None
+        job.publish(f"retrying {remaining[0][0]} (attempt {attempts + 1}) ...")
     schedule.record(settings.data_dir, {
         "run_id": run_id, "status": "done" if job.status == "done" else "failed",
         "finished_at": datetime.now(timezone.utc).isoformat(), "error": job.error,
+        "attempts": attempts, "log": log_path(settings.data_dir, run_id).name,
         "report": Path(job.output_path).name if job.output_path else None})
     return JSONResponse({"ran": slot, "game": game.game_id, "status": job.status,
                          "error": job.error})
+
+
+def _game_by_id(game_id: str):
+    from browns_report.ingest import boundaries
+    from browns_report.ingest.corpus import Corpus
+
+    settings = _settings()
+    frame = boundaries.with_kickoffs(Corpus(settings.data_dir / "corpus").read("schedules"))
+    rows = frame[frame["game_id"] == game_id]
+    if rows.empty:
+        raise LookupError(f"{game_id} is not on the schedule")
+    return SimpleNamespace(game_id=game_id, kickoff_utc=rows["kickoff_utc"].iloc[0])
+
+
+def rebuild_as_of(slot: str, kickoff: datetime) -> datetime:
+    """The instant a failed slot's report is rebuilt as of: its slot's close, so
+    the rebuild reads the snapshots the slot took and nothing later."""
+    return next(s.shuts for s in schedule.slots(kickoff) if s.name == slot)
+
+
+@app.post("/api/rebuild/{run_id}")
+async def rebuild(run_id: str) -> JSONResponse:
+    """Rebuild a failed slot's report as of the slot's close.
+
+    What the slot paid for -- its props snapshot -- is kept, so a rebuild spends
+    nothing: it reads that snapshot and writes the report the slot should have.
+    A rebuild is not live, so it has no kickoff forecast and takes the typical
+    wind, as any rebuild of a past date does.
+    """
+    settings = _settings()
+    if not RUN_ID.match(run_id):
+        raise HTTPException(status_code=404, detail="unknown run")
+    runs = schedule.runs(settings.data_dir)
+    failed = next((r for r in runs if r["run_id"] == run_id), None)
+    if failed is None or failed.get("status") != "failed":
+        return JSONResponse({"ok": False, "error": "only a failed run can be rebuilt"},
+                            status_code=409)
+    if any(r.get("game_id") == failed["game_id"] and r.get("slot") == failed["slot"]
+           and r.get("status") == "done" for r in runs):
+        return JSONResponse({"ok": False, "error": "this slot already has a report"},
+                            status_code=409)
+    running = _running()
+    if running:
+        return JSONResponse({"ok": False, "error": "a build is already running",
+                             "job_id": running.id}, status_code=409)
+    try:
+        game = await asyncio.to_thread(_game_by_id, failed["game_id"])
+    except LookupError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    as_of = rebuild_as_of(failed["slot"], game.kickoff_utc)
+    new_id = uuid.uuid4().hex[:12]
+    schedule.record(settings.data_dir, {"run_id": new_id, "game_id": failed["game_id"],
+                                        "slot": failed["slot"], "status": "started",
+                                        "rebuild_of": run_id,
+                                        "started_at": datetime.now(timezone.utc).isoformat()})
+    job = Job(id=new_id, label=f"rebuild of the {failed['slot']} slot")
+    JOBS[job.id] = job
+
+    async def run() -> None:
+        await _run_steps(job, [["build", "--game-id", failed["game_id"],
+                                "--as-of", as_of.isoformat()]])
+        schedule.record(settings.data_dir, {
+            "run_id": new_id, "status": "done" if job.status == "done" else "failed",
+            "finished_at": datetime.now(timezone.utc).isoformat(), "error": job.error,
+            "attempts": 1, "log": log_path(settings.data_dir, new_id).name,
+            "report": Path(job.output_path).name if job.output_path else None})
+
+    asyncio.create_task(run())
+    return JSONResponse({"job_id": new_id, "as_of": as_of.isoformat()})
+
+
+@app.get("/api/log/{run_id}")
+async def run_log(run_id: str) -> PlainTextResponse:
+    if not RUN_ID.match(run_id):
+        raise HTTPException(status_code=404, detail="unknown run")
+    path = log_path(_settings().data_dir, run_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no log for that run")
+    return PlainTextResponse(path.read_text(encoding="utf-8"),
+                             headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/events/{job_id}")
@@ -272,6 +400,19 @@ async def reports() -> JSONResponse:
     return JSONResponse(items)
 
 
+def unrecovered(runs: list[dict]) -> list[dict]:
+    """Failed slots, of any game, that still have no report: the ones a rebuild
+    is for. The status's slot table shows only the next game, and on game day
+    the next game becomes the following week's the moment this one kicks off."""
+    done = {(r.get("game_id"), r.get("slot")) for r in runs if r.get("status") == "done"}
+    latest: dict[tuple, dict] = {}
+    for r in runs:
+        if r.get("status") == "failed" and (r.get("game_id"), r.get("slot")) not in done:
+            latest[(r.get("game_id"), r.get("slot"))] = r
+    return [{"run_id": r["run_id"], "game_id": r["game_id"], "slot": r["slot"],
+             "error": r.get("error"), "log": bool(r.get("log"))} for r in latest.values()]
+
+
 @app.get("/api/status")
 async def status() -> JSONResponse:
     """The next game, its two slots, what has run, and the credit budget."""
@@ -299,9 +440,12 @@ async def status() -> JSONResponse:
                           "runs": [{"status": r.get("status"),
                                     "started": (fmt.kickoff_et(datetime.fromisoformat(r["started_at"]))
                                                 if r.get("started_at") else ""),
-                                    "report": r.get("report"), "error": r.get("error")}
+                                    "report": r.get("report"), "error": r.get("error"),
+                                    "run_id": r.get("run_id"), "attempts": r.get("attempts"),
+                                    "log": bool(r.get("log")), "rebuild_of": r.get("rebuild_of")}
                                    for r in runs if r.get("slot") == s.name]}
                          for s in schedule.slots(game.kickoff_utc)]
+    body["unrecovered"] = unrecovered(schedule.runs(settings.data_dir))
     pulls = store.pull_records(settings.data_dir)
     body["credits"] = {"month_spent": budget.month_spend(pulls, now), "cap": budget.MONTHLY_CAP,
                        "reserve": budget.RESERVE_CREDITS,

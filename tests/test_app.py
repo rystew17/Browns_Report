@@ -203,3 +203,126 @@ def test_a_snapshot_on_its_own_is_not_a_failed_run(monkeypatch):
     failed = main.Job(id="k", label="build")
     asyncio.run(main._run_steps(failed, [["build", "--date", "today"]]))
     assert failed.status == "failed" and "without writing a report" in failed.error
+
+
+# ---------------------------------------------------------------------------
+# Run logs, retry and rebuild
+# ---------------------------------------------------------------------------
+
+
+def _fake_process(monkeypatch, outcomes):
+    """Each subprocess call pops (lines, returncode) off `outcomes`."""
+    import asyncio
+
+    calls = []
+
+    class Process:
+        def __init__(self, lines, code):
+            async def stream():
+                for line in lines:
+                    yield (line + "\n").encode()
+            self.stdout = stream()
+            self.returncode = code
+
+        async def wait(self):
+            return self.returncode
+
+    async def fake_exec(*args, **kwargs):
+        calls.append(args[3])
+        lines, code = outcomes.pop(0)
+        return Process(lines, code)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    return calls
+
+
+def test_a_failed_build_is_retried_while_its_slot_is_open(app, monkeypatch):
+    settings, client = app
+    kickoff = datetime.now(timezone.utc) + timedelta(minutes=15)
+    monkeypatch.setattr(main, "_next_game",
+                        lambda: SimpleNamespace(game_id="g", kickoff_utc=kickoff))
+    report = str(settings.output_dir / "2026-09-20_CLE-at-TB.html")
+    calls = _fake_process(monkeypatch, [
+        (["snapshot taken"], 0),
+        (["gathering sources ...", "Traceback: source timed out"], 1),
+        (["gathering sources ...", report], 0),
+    ])
+    body = client.post("/api/tick", headers={"x-access-token": "tok-123"}).json()
+    # the snapshot is not taken twice: only the failed build is retried
+    assert calls == ["props", "build", "build"]
+    assert body["status"] == "done"
+    (run,) = schedule.runs(settings.data_dir)
+    assert run["status"] == "done" and run["attempts"] == 2
+    saved = main.log_path(settings.data_dir, run["run_id"]).read_text(encoding="utf-8")
+    assert "source timed out" in saved and "retrying build (attempt 2)" in saved
+
+
+def test_a_slot_that_has_shut_is_not_retried(app, monkeypatch):
+    settings, client = app
+    # the closing slot shuts five minutes before kickoff: already shut
+    kickoff = datetime.now(timezone.utc) + timedelta(minutes=5) - timedelta(seconds=1)
+    monkeypatch.setattr(main, "_next_game",
+                        lambda: SimpleNamespace(game_id="g", kickoff_utc=kickoff))
+    monkeypatch.setattr(schedule, "due", lambda *a, **k: schedule.CLOSE)
+    calls = _fake_process(monkeypatch, [(["ok"], 0), (["boom"], 1)])
+    body = client.post("/api/tick", headers={"x-access-token": "tok-123"}).json()
+    assert calls == ["props", "build"] and body["status"] == "failed"
+    (run,) = schedule.runs(settings.data_dir)
+    assert run["attempts"] == 1 and run["error"] == "build exited with code 1"
+
+
+def test_a_run_log_is_served_behind_the_token_and_only_by_run_id(app):
+    settings, client = app
+    path = main.log_path(settings.data_dir, "0123456789ab")
+    path.parent.mkdir(parents=True)
+    path.write_text("Traceback: the whole story\n", encoding="utf-8")
+    headers = {"x-access-token": "tok-123"}
+    assert client.get("/api/log/0123456789ab", headers=headers).text == "Traceback: the whole story\n"
+    assert client.get("/api/log/0123456789ab").status_code == 404
+    assert client.get("/api/log/..%2F..%2Fsecret", headers=headers).status_code == 404
+    assert client.get("/api/log/ffffffffffff", headers=headers).status_code == 404
+
+
+def test_a_failed_slot_is_rebuilt_as_of_its_close_once(app, monkeypatch):
+    settings, client = app
+    kickoff = datetime(2026, 9, 20, 17, 0, tzinfo=timezone.utc)
+    schedule.record(settings.data_dir, {"run_id": "e0b616f11e95", "game_id": "2026_02_CLE_TB",
+                                        "slot": "close", "status": "started",
+                                        "started_at": "2026-09-20T16:45:03+00:00"})
+    schedule.record(settings.data_dir, {"run_id": "e0b616f11e95", "status": "failed",
+                                        "error": "build exited with code 1"})
+    monkeypatch.setattr(main, "_game_by_id",
+                        lambda gid: SimpleNamespace(game_id=gid, kickoff_utc=kickoff))
+    ran = []
+
+    async def fake_steps(job, steps):
+        ran.append(steps)
+        job.output_path = str(settings.output_dir / "2026-09-20_CLE-at-TB.html")
+        job.status = "done"
+
+    monkeypatch.setattr(main, "_run_steps", fake_steps)
+    headers = {"x-access-token": "tok-123"}
+    body = client.post("/api/rebuild/e0b616f11e95", headers=headers).json()
+    assert body["as_of"] == "2026-09-20T16:55:00+00:00"
+    assert ran == [[["build", "--game-id", "2026_02_CLE_TB", "--as-of", "2026-09-20T16:55:00+00:00"]]]
+    runs = {r["run_id"]: r for r in schedule.runs(settings.data_dir)}
+    rebuilt = runs[body["job_id"]]
+    assert rebuilt["status"] == "done" and rebuilt["rebuild_of"] == "e0b616f11e95"
+    # the slot has its report now, and a done run is never rebuilt
+    again = client.post("/api/rebuild/e0b616f11e95", headers=headers)
+    assert again.status_code == 409
+    assert client.post(f"/api/rebuild/{body['job_id']}", headers=headers).status_code == 409
+
+
+def test_a_failed_slot_stays_listed_until_something_rebuilds_it():
+    runs = [
+        {"run_id": "a" * 12, "game_id": "2026_02_CLE_TB", "slot": "close", "status": "failed",
+         "error": "build exited with code 1", "log": "aaaaaaaaaaaa.log"},
+        {"run_id": "b" * 12, "game_id": "2026_02_CLE_TB", "slot": "evening", "status": "done"},
+        {"run_id": "c" * 12, "game_id": "2026_03_CAR_CLE", "slot": "evening", "status": "failed"},
+        {"run_id": "d" * 12, "game_id": "2026_03_CAR_CLE", "slot": "evening", "status": "done",
+         "rebuild_of": "c" * 12},
+    ]
+    listed = main.unrecovered(runs)
+    assert [(r["game_id"], r["slot"]) for r in listed] == [("2026_02_CLE_TB", "close")]
+    assert listed[0]["log"] is True
