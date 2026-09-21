@@ -85,8 +85,9 @@ def game_rows(detail, row, live_spread) -> list[dict]:
     if total_line is not None and detail.over_probability is not None and over_odds and under_odds:
         evidence = (f"the closing total missed by {b.market_total_error:.2f} points a game "
                     f"against the model's {b.total_error:.2f}")
-        for side, name in zip(_pair(detail.over_probability, 1 - detail.over_probability,
-                                    over_odds, under_odds),
+        # A whole-number total can land on the line, and a push is neither side.
+        under = 1 - detail.over_probability - (detail.total_push_probability or 0.0)
+        for side, name in zip(_pair(detail.over_probability, under, over_odds, under_odds),
                               (f"Over {total_line:g}", f"Under {total_line:g}")):
             side.update(market="Total", selection=name,
                         verdict=verdict.market_better(p_model=side["p_model"], p_fair=side["p_fair"],

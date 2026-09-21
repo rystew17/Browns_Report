@@ -29,6 +29,7 @@ from browns_report.metrics.profile import DIRECTIONS, WindowProfile
 from browns_report.metrics.units_map import UNIT_LABELS, UNITS, side_for_slot, slot_order
 from browns_report.insight import projection as projection_contract
 from browns_report.projections import backtest as backtest_mod
+from browns_report.projections import simulation as sim_mod
 from browns_report.projections import elo as elo_mod
 from browns_report.projections import quarterbacks as qb_mod
 
@@ -853,7 +854,13 @@ def glossary() -> dict[str, str]:
             f"reweighted per margin by how often games really land there, fitted from "
             f"{backtest_mod.FIRST_WEIGHT_SEASON} -- the season the extra point moved back and changed "
             f"how often six- and eight-point games happen. Totals cluster far less and use a plain "
-            f"curve."),
+            f"curve. The betting page's chances of covering and of the over come from a different "
+            f"method: each game is played out {sim_mod.SIMULATIONS:,} times, drive by drive, with "
+            f"each drive drawn from what drives in the same quarter and score situation did over "
+            f"the {sim_mod.TABLE_SEASONS} seasons before, tuned to this projection. Tested on "
+            f"seasons it never saw (2016-2025), it priced covers and overs better than these "
+            f"curves, but both still score worse than a coin flip against the closing line: it is "
+            f"less overconfident, not sharper."),
         "backtest": (
             f"Every season from {backtest_mod.FIRST_TEST_SEASON} is projected by a model fitted only on "
             f"the seasons before it, and its probabilities are scored with settings fitted only on "

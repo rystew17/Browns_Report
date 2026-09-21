@@ -228,3 +228,44 @@ def simulate(tables: Tables, home_points: float, away_points: float, *, game_id:
                           home_rushes=volume[0, 1] / simulations,
                           away_dropbacks=volume[1, 0] / simulations,
                           away_rushes=volume[1, 1] / simulations)
+
+
+@dataclass(frozen=True)
+class Prices:
+    cover: float | None        # home margin beats the home line
+    push: float | None         # lands on it
+    over: float | None         # total beats the total line
+    total_push: float | None
+
+
+def table_window(drive_rows: pd.DataFrame, season: int) -> pd.DataFrame:
+    """The drives a season's simulation may read: the five seasons before it."""
+    return drive_rows[(drive_rows["season"] < season)
+                      & (drive_rows["season"] >= season - TABLE_SEASONS)]
+
+
+def closing_prices(tables: Tables, *, game_id: str, projected_margin: float,
+                   projected_total: float, spread_line: float | None,
+                   total_line: float | None) -> Prices:
+    """Cover and over probabilities exactly as the pre-registered test priced
+    them (`scripts/experiments/possession_simulation.py`, the "recentred"
+    variant): simulated, then shifted by whole points onto the projection.
+
+    Adopted 2026-09-21. Held out on 2016-2025, log loss fell 0.0025 on overs
+    (z 2.5, 2,738 games) and 0.0050 on covers (z 4.3, 2,696 games) against
+    the normal and key-number distributions it replaced. Both are still worse
+    than a coin flip at the closing line (0.697 and 0.703 against 0.693): the
+    simulation is less overconfident, not sharper, and a gap from the market
+    is still not an edge.
+    """
+    home = (projected_total + projected_margin) / 2
+    away = (projected_total - projected_margin) / 2
+    game = simulate(tables, home, away, game_id=game_id)
+    margin = game.margin + round(projected_margin - game.margin.mean())
+    total = game.total + round(projected_total - game.total.mean())
+    cover = push = over = total_push = None
+    if spread_line is not None:
+        cover, push = float(np.mean(margin > spread_line)), float(np.mean(margin == spread_line))
+    if total_line is not None:
+        over, total_push = float(np.mean(total > total_line)), float(np.mean(total == total_line))
+    return Prices(cover=cover, push=push, over=over, total_push=total_push)

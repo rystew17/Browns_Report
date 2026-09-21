@@ -28,19 +28,22 @@ is built from games already played -- including the table of what a starting
 spot is worth.
 
 **Result: not adopted.** Tested under a pre-registered plan
-(`scripts/experiments/drive_model.py`, committed before it ran). In the
-2012-2015 tuning window the current model beat all twelve variants on both
-targets, so no confirmation run was made:
+(`scripts/experiments/drive_model.py`, committed before it ran), then rerun
+unchanged after a data fix (the drive scores below were wrong for about 47
+drives a season; see `drive_table`):
 
     tuning 2012-2015                 spread   total
     current model                    10.554   10.753
-    best drive variant, added        10.559   10.763   (rate 0.02, garbage kept)
-    best drive variant, replacing    10.949   10.803   (spread: garbage dropped)
+    best drive variant, added        10.553   10.760   (rate 0.02, garbage dropped;
+                                                          total: rate 0.02, garbage kept)
+    best drive variant, replacing    10.628   10.775
 
-On their own, drive ratings trail Elo by 0.4 points of spread error; added to
-it, they carry nothing Elo and the quarterback ratings do not already have.
-Dropping garbage-time drives made every variant slightly worse. Kept in the
-repository so nobody rebuilds it on instinct; not used by any projection.
+The one variant that edged the current model on spread in tuning was run on
+2016-2025 once and came out worse there (+0.001, z -0.4). On totals the
+current model won the tuning window. Drive ratings alone trail Elo by about
+0.07 points; added to it they carry nothing it and the quarterback ratings do
+not already have. Kept so nobody rebuilds it on instinct; not used by any
+projection. The drive table itself is used, by `projections.simulation`.
 """
 
 from __future__ import annotations

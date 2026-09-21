@@ -14,6 +14,7 @@ import re
 import pandas as pd
 
 from browns_report.ingest.corpus import Corpus
+from browns_report.projections import drives as drives_mod
 from browns_report.projections import engine, history
 from browns_report.projections import players as players_mod
 
@@ -82,7 +83,13 @@ def attach(settings, bundle, data, *, corpus: Corpus | None = None) -> list[str]
         past = history.load(corpus, as_of=bundle.as_of, cache_dir=cache_dir,
                             last_season=bundle.game.season)
         games = with_forecast(past.games, bundle.game.game_id, bundle.forecast)
-        projection = engine.project(games, past.passers, bundle.game.game_id)
+        season = bundle.game.season
+        # Cover and over are priced by the possession simulation, whose tables
+        # read the five seasons before this one.
+        drive_rows = drives_mod.cached_drives(
+            corpus, list(range(max(history.FIRST_PBP_SEASON, season - 5), season)), cache_dir)
+        projection = engine.project(games, past.passers, bundle.game.game_id,
+                                    drive_rows=drive_rows)
     except (KeyError, ValueError, FileNotFoundError) as exc:
         data.projection = None
         data.projection_detail = None

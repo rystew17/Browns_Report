@@ -65,3 +65,21 @@ def test_prices_set_pushes_aside():
     # totals 40, 44, 47, 50: over 44 is two of the three that did not push
     assert game.over(44.0) == 2 / 3
     assert game.cover(3.5) == 0.75
+
+
+def test_closing_prices_sit_on_the_projection_and_keep_the_push():
+    tables = sim.Tables.fit(_drives())
+    prices = sim.closing_prices(tables, game_id="g", projected_margin=3.0, projected_total=44.0,
+                                spread_line=3.0, total_line=44.0)
+    # recentred on the projection, so a line on it is close to even once pushes are set aside
+    assert 0.35 < prices.cover / (1 - prices.push) < 0.65
+    assert 0.35 < prices.over / (1 - prices.total_push) < 0.65
+    assert prices.push > 0 and prices.total_push > 0
+    none = sim.closing_prices(tables, game_id="g", projected_margin=3.0, projected_total=44.0,
+                              spread_line=None, total_line=None)
+    assert none.cover is None and none.over is None
+
+
+def test_a_seasons_tables_read_only_the_five_seasons_before_it():
+    rows = pd.DataFrame({"season": range(2010, 2027)})
+    assert sorted(sim.table_window(rows, 2026)["season"]) == [2021, 2022, 2023, 2024, 2025]

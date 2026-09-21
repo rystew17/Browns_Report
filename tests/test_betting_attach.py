@@ -93,6 +93,7 @@ def build(tmp_path, monkeypatch):
                                   total=43.2, market_margin=8.5, disagreement=record)
     detail = SimpleNamespace(
         game=game, cover_probability=0.304, push_probability=0.0, over_probability=0.551,
+        total_push_probability=0.0,
         frame=None, backtest=SimpleNamespace(total_error=10.63, market_total_error=10.51,
                                              win_log_loss=0.624, market_win_log_loss=0.612))
     settings = SimpleNamespace(data_dir=tmp_path, raw_archive_dir=tmp_path / "raw")

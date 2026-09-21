@@ -23,6 +23,7 @@ from browns_report.insight import projection as contract
 from browns_report.projections import backtest as backtest_mod
 from browns_report.projections import distribution as dist_mod
 from browns_report.projections import model as model_mod
+from browns_report.projections import simulation as sim_mod
 
 # The central share of outcomes the stated margin range covers.
 INTERVAL = 0.80
@@ -83,6 +84,10 @@ class Projection:
     cover_probability: float | None = None      # home covers the market line
     push_probability: float | None = None
     over_probability: float | None = None       # over the market total
+    total_push_probability: float | None = None
+    # "simulation" when the possession simulation priced cover and over (the
+    # adopted method), "distribution" when no drive history was supplied.
+    priced_by: str = "distribution"
     total_interval: tuple[float, float] | None = None
     disagreement_table: tuple[contract.Disagreement, ...] = ()
     # Every earlier game's held-out projection: the player model reads its
@@ -111,7 +116,8 @@ def _finite(value) -> float | None:
 
 
 def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
-            params: model_mod.Params = model_mod.Params()) -> Projection:
+            params: model_mod.Params = model_mod.Params(),
+            drive_rows: pd.DataFrame | None = None) -> Projection:
     matches = np.flatnonzero(games["game_id"].to_numpy() == game_id)
     if not len(matches):
         raise KeyError(f"{game_id} is not in the game history")
@@ -173,6 +179,17 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
     totals = dist_mod.TotalDistribution(sd=summary.total_residual_sd)
     if total_line is not None:
         over = float(totals.over(projected_total, total_line)[0])
+    total_push = None
+    priced_by = "distribution"
+    window = (sim_mod.table_window(drive_rows, target_season)
+              if drive_rows is not None else None)
+    if window is not None and not window.empty and (line is not None or total_line is not None):
+        prices = sim_mod.closing_prices(
+            sim_mod.Tables.fit(window), game_id=game_id, projected_margin=margin,
+            projected_total=projected_total, spread_line=line, total_line=total_line)
+        cover, push = prices.cover, prices.push
+        over, total_push = prices.over, prices.total_push
+        priced_by = "simulation"
     home_ml, away_ml = _finite(row.get("home_moneyline")), _finite(row.get("away_moneyline"))
     market_win = (float(backtest_mod._no_vig(np.array([home_ml]), np.array([away_ml]))[0])
                   if home_ml is not None and away_ml is not None else None)
@@ -192,6 +209,7 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         away_qb_rating=float(frame.loc[index, "away_qb_rating"]),
         market_win_probability=market_win,
         cover_probability=cover, push_probability=push, over_probability=over,
+        total_push_probability=total_push, priced_by=priced_by,
         total_interval=(projected_total - spread_of_total, projected_total + spread_of_total),
         disagreement_table=disagreement_table(held_out),
         held_out=held_out,

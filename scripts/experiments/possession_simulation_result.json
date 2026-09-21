@@ -1,0 +1,80 @@
+{
+  "prices": {
+    "over": {
+      "tuning_current": 0.7009184162203757,
+      "tuning": {
+        "raw": 0.6990644144804253,
+        "recentred": 0.697746040753044,
+        "rescaled": 0.698674516937542
+      },
+      "variant": "recentred",
+      "change": -0.002447912745208935,
+      "se": 0.0009968056264650113,
+      "z": 2.4557573515009232,
+      "games": 2738,
+      "current": 0.6993197739575336,
+      "adopt": true
+    },
+    "cover": {
+      "tuning_current": 0.6933462957770027,
+      "tuning": {
+        "raw": 0.6979009016317212,
+        "recentred": 0.6908144523696982,
+        "rescaled": 0.6925321809870618
+      },
+      "variant": "recentred",
+      "change": -0.005024559688663472,
+      "se": 0.0011612075061212662,
+      "z": 4.327012753686723,
+      "games": 2696,
+      "current": 0.7079806050988819,
+      "adopt": true
+    }
+  },
+  "props": {
+    "passing_yards": {
+      "rows": 5456,
+      "pinball_current": 22.593569269063153,
+      "pinball_script": 22.606835240550396,
+      "change": 0.013265971487243157,
+      "se": 0.014647885833660937,
+      "z": -0.9056577609826716,
+      "median_error_change": 0.06942698911884045,
+      "median_error_z": 1.3819114285633969,
+      "adopt": false
+    },
+    "rushing_yards": {
+      "rows": 11840,
+      "pinball_current": 6.728758270445031,
+      "pinball_script": 6.732080231125398,
+      "change": 0.0033219606803649073,
+      "se": 0.0012617483370425345,
+      "z": -2.6328235059547547,
+      "median_error_change": 0.005940206199870733,
+      "median_error_z": 2.202223340830174,
+      "adopt": false
+    },
+    "receiving_yards": {
+      "rows": 31697,
+      "pinball_current": 7.278733952555748,
+      "pinball_script": 7.279462335966708,
+      "change": 0.0007283834109604256,
+      "se": 0.00035314326566644727,
+      "z": -2.0625719977579924,
+      "median_error_change": 0.0019283933515144651,
+      "median_error_z": 1.9634918600528082,
+      "adopt": false
+    },
+    "receptions": {
+      "rows": 31697,
+      "pinball_current": 0.5477339551798005,
+      "pinball_script": 0.5477790462329553,
+      "change": 4.5091053154837186e-05,
+      "se": 4.0053224541233654e-05,
+      "z": -1.1257783529617504,
+      "median_error_change": -0.00031548727008865195,
+      "median_error_z": -0.6712233026252072,
+      "adopt": false
+    }
+  }
+}

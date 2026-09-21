@@ -1104,3 +1104,39 @@ Reading: at game level, points-per-game Elo plus quarterback ratings already car
 what drive ratings measure. If the drive grain pays anywhere it is more likely in
 the *shape* of outcomes (a possession simulation for key numbers, totals and
 player props under game script) than in the mean -- a separate, pre-registered test.
+
+### Correction and the possession simulation (2026-09-21, later)
+
+**Drive-table bug.** After a return touchdown the try's row names the scoring
+defense as `posteam`, so about 47 drives a season came out worth -20 to +105.
+Scores are now read from the drive's own offense on every row. The drive-rating
+test was rerun unchanged on corrected data: same verdict (one spread variant edged
+tuning 10.5525 vs 10.5536, then lost in confirmation, +0.001, z -0.4). Drive
+ratings alone now trail Elo by ~0.07, not 0.4.
+
+**Possession simulation -- adopted for cover and over prices; not for props.**
+`projections/simulation.py` plays each game drive by drive (4,000 times), drive
+outcomes and volume drawn by state (half / Q3 / Q4+ x offense margin bucket) from
+the five seasons before, each team tilted to the game model's projected points.
+Pre-registered in `scripts/experiments/possession_simulation.py` (commit 900d836)
+before it ran. Results (`possession_simulation_result.json`):
+
+| Market, 2016-2025 | Current | Simulation (recentred) | Coin flip | z |
+|---|---|---|---|---|
+| Over at the closing total (2,738) | 0.6993 | 0.6969 | 0.6931 | 2.46 |
+| Cover at the closing spread (2,696) | 0.7080 | 0.7030 | 0.6931 | 4.33 |
+
+Adopted in `engine.project` (`priced_by = "simulation"`) when drive rows are
+supplied, which `projections.attach` always does. Both methods remain worse than a
+coin flip at the close: the simulation is less overconfident, not sharper. Win
+probability and key numbers were not tested and still use the margin distribution.
+The betting page's under now leaves out the push on a whole-number total.
+
+Props: adding each team's simulated game-script volume to the player model made
+rushing (z -2.6) and receiving yards (z -2.1) worse and helped nothing; not
+adopted. The player model's projected margin and implied points already carry
+the script.
+
+Known simulation limits: drive index as the clock; sudden-death overtime up to
+four drives; lopsided or very low projections drift up to ~3 points before
+recentring; simulated spread (~15 pts) is wider than real (~13.3).
