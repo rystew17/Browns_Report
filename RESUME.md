@@ -1035,3 +1035,52 @@ do they overlap ... STORY > Random Figures", and "get rid of all the emdashes".
   Jinja, so `or '–'` printed "nan" in the injury table and depth-chart chips.
   Both go through `missing()` now, and "Unspecified" is never a chip or a
   "questionable" in prose.
+
+## 2026-09-20/21: closing-build crash, and the projection audit
+
+**Closing build crash (Sunday 12:45 ET).** The props snapshot succeeded (579 prices,
+5 credits); the build died on one nflverse injury row (Noah Igbinoghene, CLE,
+Questionable, no practice status) whose empty cell arrived as NaN, which is
+truthy. Fixed in `sources/injury_reports.as_published` and
+`metrics/injuries.from_weekly_file` (commit 3912ad3). The closing report was
+rebuilt locally as of 12:55 ET from the bucket's snapshot and uploaded; the
+run log still honestly records the slot as failed. The failed job's output
+lives only in the app's memory (`/api/events/<run_id>`) until the instance is
+reclaimed.
+
+**Projection audit against the Guardians handoff doc** (commit 2ae7d95):
+
+| Check | Finding | Action |
+|---|---|---|
+| Feature never reaches the fit | Game fit reads its feature tuples directly; every player feature present, varied, ~97% filled on 85,848 real rows | none needed |
+| Train/serve: wind | Trained on recorded wind, always served 8 mph (unplayed games have none). Known wind worth 0.034 pts total MAE (se 0.013) | serve NWS kickoff-hour wind |
+| Train/serve: retractable roof | Blank before kickoff, read as open air; stadiums close 89% of the time | stadium's as-of closed share |
+| Rebuild leak | Rebuild as of before kickoff read measured wind/temp/roof | withheld until finished |
+| Cosmetic-transform leak | QB league baseline was the whole season's average | as-of baseline; invariance test |
+| Constant asserted as measured | DEFAULT_WIND 8.0 = median recorded open-air wind 1999-2025 (95% recorded) | provenance written in |
+| Cache keyed by name | Box/passer caches keyed on source only; player backtest on outcomes only | keyed on columns + builder code + features |
+
+Held-out 2012-2025 after the leak fix: spread 10.1662 (was 10.1658), total 10.6308
+(10.6294), win log loss 0.6237 (0.6236). Leak worth ~0.001: negligible, now honest.
+
+**Ceiling** (`backtest.ceiling`): home-team baseline 55.6%, oracle (final season
+differential) 69.5%, model 65.1% = 68% of the ceiling's lift, closing line 66.4%
+= 78%. Gap to ceiling has no trend (r -0.08, p 0.79): season-to-season swings in
+accuracy are the ceiling moving, not the model decaying.
+
+**Power.** Model vs close: spread MAE +0.20 (se 0.039); pick accuracy -1.3 pts
+(se 0.56) on 3,816 games. A +0.3-pt accuracy gain would need ~87 seasons to
+detect; grade on MAE/log loss and pre-register variants.
+
+**Per-team home field: do not fit.** Pooled residual home edge per team: observed
+sd 0.86 pts vs 0.95 expected from sampling alone, true spread 0, shrinkage 0,
+max |z| 1.78 against a Bonferroni 3.19 (35 franchise codes). Denver +1.2, z 1.48.
+
+**Next levers (untested):** a drive- or possession-level model (far more data per
+season than 272 games); game-script censoring for totals and props (garbage time,
+kneel-downs); the QB served is nflverse's listed starter, trained on who actually
+started.
+
+Deployment gotcha: `scripts/deploy.sh` fails under Git Bash (MSYS rewrites
+`/gcs`; `MSYS_NO_PATHCONV=1` breaks gcloud's launcher). Use `deploy.cmd`, which
+reads ACCESS_TOKEN from `.env`.
