@@ -1032,6 +1032,25 @@
   <p class="sub">No prop prices for this game yet. A live build takes a snapshot in each of four windows before kickoff, if the credit budget below allows it.</p>
   {% endif %}
 
+  <h3>What these prices have scored</h3>
+  <p class="sub">Every market on this page, on seasons the model never saw, by log-loss: lower is better and a coin flip scores {{ '%.3f'|format(bet.coin) }}. Measured against the closing line, which is the hardest price there is.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th class="l">Market</th><th class="n">Seasons</th><th class="n">Games</th><th class="n sep">Log-loss</th><th class="n">Coin flip</th><th class="l sep">Reading</th></tr></thead>
+      <tbody>
+        {% for rec in bet.price_records %}
+        <tr><td class="l metric prose">{{ rec.label }}<small class="sublabel">{{ rec.measured }}</small></td>
+          <td class="n">{{ rec.seasons[0] }}–{{ rec.seasons[1] }}</td>
+          <td class="n">{{ rec.games|integer }}</td>
+          <td class="n sep">{{ '%.3f'|format(rec.log_loss) }}</td>
+          <td class="n">{{ '%.3f'|format(bet.coin) }}</td>
+          <td class="l sep prose-cell">{{ rec.reading }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="sub">Player props have no held-out record of their own yet: no free source keeps prop-line history, so they are measured from the lines this report logs itself, and a market is read only once 300 of them are graded. The player projections behind them are measured on the Projections page.</p>
+
   <h3>Why nothing is staked</h3>
   <div class="pair stack-early">
     <div class="scroll">

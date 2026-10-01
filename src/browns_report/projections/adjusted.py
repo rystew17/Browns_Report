@@ -17,6 +17,27 @@ Fitted with a ridge penalty, so a team with two games is pulled toward the
 league rather than believed, and with older games weighted down by a
 half-life. Every fit sees only games played before the week it is used in,
 which is the property `test_adjusted` holds it to.
+
+**Result: not adopted, and nothing here is used by a projection.** Tested
+under a pre-registered plan (`scripts/experiments/adjusted_ratings.py`,
+committed before it ran, result JSON beside it). Twelve settings, four
+variants, tuning 2012-2015 then one confirmation run on 2016-2025:
+
+    tuning                              spread error
+    current model                            10.5536
+    + adjusted EPA ratings                   10.5530   (penalty 25, half-life 544)
+    + adjusted margin ratings                10.5565
+    adjusted margins instead of Elo          10.7174
+
+The EPA variant edged the tuning window by 0.0006 and lost the confirmation
+window by 0.0029 (z -0.5). Elo plus the quarterback ratings already hold what
+these measure, and replacing Elo with a weekly ridge costs 0.16 points.
+
+Read this with `saturation.py`, which says a *perfect* rating is worth 0.12
+points of spread error. That rating knows the rest of the season, including
+games not yet played, so part of the gap is not knowable at projection time
+at all. The saturation figure is an upper bound on what any as-of rating
+could win, not a promise that one exists.
 """
 
 from __future__ import annotations

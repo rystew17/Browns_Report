@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from browns_report.betting import lines, prices, props, verdict
+from browns_report.betting import record
 from browns_report.odds import budget, capture, client, store
 from browns_report.projections import engine
 
@@ -31,12 +32,14 @@ class BettingView:
     prop_records: list[props.PropRecord]
     spread_record: lines.LineRecord
     total_record: lines.LineRecord
+    price_records: list[record.PriceRecord]
     snapshot_window: str | None
     snapshot_at: datetime | None
     book_note: str
     credits: dict
     notes: list[str] = field(default_factory=list)
     disclaimer: str = verdict.DISCLAIMER
+    coin: float = record.COIN
 
 
 def _finite(value) -> float | None:
@@ -182,6 +185,7 @@ def attach(settings, bundle, data, *, corpus, now: datetime | None = None,
         summary=verdict.summary([r["verdict"] for r in game_side],
                                 [r["verdict"] for r in prop_side]),
         game_rows=game_side, prop_rows=prop_side, prop_records=list(records.values()),
+        price_records=record.published(getattr(detail, "backtest", None)),
         spread_record=spread_record, total_record=total_record,
         snapshot_window=None if snapshot.empty else snapshot["window"].iloc[0],
         snapshot_at=None if captured is None else captured.to_pydatetime(),

@@ -95,7 +95,8 @@ def build(tmp_path, monkeypatch):
         game=game, cover_probability=0.304, push_probability=0.0, over_probability=0.551,
         total_push_probability=0.0,
         frame=None, backtest=SimpleNamespace(total_error=10.63, market_total_error=10.51,
-                                             win_log_loss=0.624, market_win_log_loss=0.612))
+                                             win_log_loss=0.624, market_win_log_loss=0.612,
+                                             first_season=2012, last_season=2025, games=3829))
     settings = SimpleNamespace(data_dir=tmp_path, raw_archive_dir=tmp_path / "raw")
     fixture_game = SimpleNamespace(game_id="2026_02_CLE_TB", home="TB", away="CLE", season=2026,
                                    week=2, kickoff_utc=KICKOFF.to_pydatetime())
