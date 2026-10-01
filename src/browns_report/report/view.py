@@ -419,6 +419,46 @@ PLAYER_TABLES = (
      "rates": ()},
 )
 
+# What a column is called where there is no room for its name. A header sets
+# its column's width, and "Yards per carry" alone held 114px of a 375px screen.
+# Only the columns a phone still shows need one; anything missing keeps its
+# full name.
+SHORT_LABELS = {
+    "EPA per dropback": "EPA/db",
+    "EPA per run": "EPA/rn",
+    "EPA per target": "EPA/tgt",
+    "Yards per carry": "Y/car",
+    "Yards per attempt": "Yds/att",
+    "Yards per target": "Yds/tgt",
+    "Catch rate": "Catch%",
+    "Completion rate": "Comp%",
+    "Success rate": "Success",
+    "Worth vs average": "Worth",
+    "Practice": "Prac",
+    "Injury": "Inj",
+    "Injured Reserve": "IR",
+    "Questionable": "Ques",
+    "Doubtful": "Doubt",
+    "Snaps at risk": "At risk",
+    "Rec yds": "RecY",
+    "Rec TD": "RecT",
+    "QB hits": "QBH",
+    "Sacked": "Sk",
+    "Net yds": "NetYd",
+    "In 20": "In20",
+    "Share of snaps": "Snaps",
+    "Time to throw": "TTT",
+    "NGS efficiency": "NGS eff",
+    "YAC per catch": "YAC",
+    "Explosive": "Expl",
+    "Stuffed": "Stuff",
+}
+
+
+def short_label(label: str) -> str:
+    return SHORT_LABELS.get(label, label)
+
+
 # Units folded into one table.
 TABLE_UNITS = {"QB": ("QB",), "RB": ("RB",), "WR": ("WR", "TE"), "OL": ("OL",),
                "DL": ("DL", "LB"), "CB": ("CB", "S"), "ST": ("ST",)}

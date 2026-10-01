@@ -60,3 +60,27 @@ def test_every_referenced_variable_is_declared():
         for name in set(USE.findall(path.read_text(encoding="utf-8"))) - known
     }
     assert not missing, "undefined var() silently voids the declaration:\n  " + "\n  ".join(sorted(missing))
+
+
+def test_a_phone_drops_the_same_columns_the_template_marks():
+    """The narrow layout is CSS, so nothing else can test it: this holds the
+    rules that make 85 tables fit a 375px screen, and the classes they act on.
+
+    Checked in the browser pane at 375px on 2026-10-01: every table fits, and
+    at 1280px none of these rules apply.
+    """
+    html = TEMPLATE.read_text(encoding="utf-8")
+    narrow = "".join(html.split("@media (max-width:760px)")[1:])
+    for rule in ("th.win, td.win, td.raw { display:none; }",
+                 "thead tr.groups { display:none; }",
+                 ".narrow-cell { display:table-cell; }",
+                 ".narrow-only-inline { display:inline; }",
+                 ".wide-only { display:none; }"):
+        assert rule in narrow, rule
+    # The classes those rules act on are actually used.
+    for marker in ('class="n win"', 'narrow-cell"', 'tr class="groups"',
+                   'class="wide-only"', 'class="narrow-only-inline"', "narrow_note("):
+        assert marker in html, marker
+    # And a column hidden on a phone always has a header hidden with it: a
+    # hidden cell under a visible header shifts every label along the row.
+    assert html.count('{{ raw(') == 6 and html.count('class="n win"') >= 6

@@ -98,6 +98,57 @@
   /* On a phone a verdict's reason takes its own full-width row under the
      prices; beside them it pushed the table to half again the screen. */
   tr.why-row { display:none; }
+  /* A phone is 375px and these tables run to 700 and 1,100, so the whole
+     report was read sideways. Every figure still has a home: the weighted
+     column is the one the ranks and the writing use, and the seasons behind
+     it, the league average and the expected figure are a wider screen's. */
+  .narrow-only, .narrow-only-inline, .narrow-cell { display:none; }
+  @media (max-width:760px) {
+    th.win, td.win, td.raw { display:none; }
+    /* A label that cannot wrap sets the whole table: "Special teams over
+       average" alone held a 256px column on a 375px screen. */
+    .scroll table { font-size:.8rem; }
+    .scroll table td, .scroll table th { padding-left:.3rem; padding-right:.3rem; }
+    .scroll table td.l, .scroll table th.l, .scroll table td.metric { white-space:normal; }
+    .scroll table td.l.metric { max-width:8rem; }
+    .scroll table td.worth { white-space:normal; min-width:4.2rem; }
+    .scroll table svg { max-width:100%; height:auto; }
+    #pplayers td.l.metric { max-width:5.5rem; }
+    table.chart { font-size:.76rem; }
+    table.grid, table.grid th, table.grid td { font-size:.74rem; }
+    table.grid td, table.grid th { padding-left:.25rem; padding-right:.25rem; }
+    /* Four cells at a 5.5rem minimum are 352px on a 342px screen. The base
+       rule sits further down the sheet, so this one needs the extra element
+       to win at the same specificity. */
+    table.grid td { min-width:4.4rem; }
+    /* A designation chip beside a name is the last of the width in the
+       injury table. */
+    .chip { font-size:.66rem; padding:.05rem .3rem; }
+    /* A sentence in a cell holds its own minimum; a phone gives it less. */
+    td.prose-cell { min-width:7rem; }
+    /* The rank sits under its figure here, so it needs no reserved width. */
+    #pplayers .rk { min-width:0; margin-left:0; font-size:.68rem; }
+    .narrow-only { display:block; margin-top:var(--sp-1); font-size:.78rem; }
+    .narrow-only-inline { display:inline; }
+    .wide-only { display:none; }
+    /* The group row carries the cells that span both header rows, so hiding
+       only the group labels left "League weighted" sitting over a team's
+       column. The whole row goes, and the row beneath carries its own. */
+    thead tr.groups { display:none; }
+    .narrow-cell { display:table-cell; }
+    /* The player appendix cannot drop columns -- it is the reference -- so its
+       name column stays put while the rest scrolls under it. */
+    #pplayers td.l.metric, #pplayers thead th.l { position:sticky; left:0; z-index:2;
+      background:var(--box); box-shadow:1px 0 0 var(--border); }
+    #pplayers thead th.l { z-index:3; }
+    #pplayers table { font-size:.75rem; }
+    #pplayers td, #pplayers th { padding-left:.2rem; padding-right:.2rem; }
+    #pplayers td.l.metric { max-width:7.5rem; white-space:normal; }
+    /* Each rank beside its figure ("4.95 25th") held about 15px in every one
+       of nine columns; under it, the same table fits the screen. */
+    #pplayers td.n { white-space:normal; }
+    #pplayers td.n .rk { display:block; margin:0; }
+  }
   @media (max-width:760px) {
     table.bet .verdict-col { display:none; }
     table.bet tr.why-row { display:table-row; }
@@ -285,18 +336,27 @@
 {% endif %}
 {% endmacro %}
 
+{%- macro head_label(label) -%}
+{%- set short = short_label(label) -%}
+{%- if short != label %}<span class="wide-only">{{ label }}</span><span class="narrow-only-inline">{{ short }}</span>{% else %}{{ label }}{% endif -%}
+{%- endmacro %}
+
+{% macro narrow_note(what) %}<p class="sub narrow-only">{{ what }} on a wider screen.</p>{% endmacro %}
+
 {% macro profile_table(rows, title) %}
 <div class="scroll">
 <table>
   <thead>
-    <tr><th class="l" rowspan="2">{{ title }}</th>
+    <tr class="groups"><th class="l" rowspan="2">{{ title }}</th>
       <th class="group {{ tcls(team) }}" colspan="3">{{ team }}</th>
       <th class="group {{ tcls(opp) }}" colspan="3">{{ opp }}</th>
       <th class="group" rowspan="2">League<br>weighted</th></tr>
     <tr>
+      <th class="l narrow-cell">{{ title }}</th>
       {% for abbr in teams %}
-      <th class="n sep lead">Weighted</th><th class="n">{{ this_year }}</th><th class="n">{{ last_year }}</th>
+      <th class="n sep lead {{ tcls(abbr) }}"><span class="wide-only">Weighted</span><span class="narrow-only-inline">{{ abbr }}</span></th><th class="n win">{{ this_year }}</th><th class="n win">{{ last_year }}</th>
       {% endfor %}
+      <th class="n narrow-cell">League</th>
     </tr>
   </thead>
   <tbody>
@@ -314,6 +374,7 @@
   </tbody>
 </table>
 </div>
+{{ narrow_note('The ' ~ this_year ~ ' and ' ~ last_year ~ ' columns show') }}
 {% endmacro %}
 
 {#- One row per matchup: six cards of numbers read as a wall, and an EPA
@@ -325,11 +386,11 @@
   <thead>
     <tr>
       <th class="l">Matchup</th>
-      <th class="n sep {{ tcls(offense) }}">{{ offense }} offense</th>
-      <th class="n {{ tcls(defense) }}">{{ defense }} defense</th>
-      <th class="n">League</th>
-      <th class="n sep">Expected</th>
-      <th class="n lead">Worth vs average</th>
+      <th class="n sep {{ tcls(offense) }}">{{ offense }} <span class="wide-only">offense</span><span class="narrow-only-inline">off</span></th>
+      <th class="n {{ tcls(defense) }}">{{ defense }} <span class="wide-only">defense</span><span class="narrow-only-inline">def</span></th>
+      <th class="n win">League</th>
+      <th class="n sep win">Expected</th>
+      <th class="n lead">{{ head_label('Worth vs average') }}</th>
       <th class="l sep">Edge</th>
     </tr>
   </thead>
@@ -339,12 +400,12 @@
       <td class="l metric">{{ m.spec.title }}<small class="sublabel">{{ m.spec.label }}</small></td>
       <td class="n sep">{{ fmtv(m.offense.value, m.spec.kind) }}<span class="rk">{{ m.offense.rank|ordinal if m.offense.rank else '' }}</span></td>
       <td class="n">{{ fmtv(m.defense.value, m.spec.kind) }}<span class="rk">{{ m.defense.rank|ordinal if m.defense.rank else '' }}</span></td>
-      <td class="n lg">{{ fmtv(m.league, m.spec.kind) }}</td>
-      <td class="n sep">{{ fmtv(m.expectation, m.spec.kind) }}</td>
-      <td class="n lead {{ worth_tier(m) }}">{{ worth(m) }}</td>
+      <td class="n lg win">{{ fmtv(m.league, m.spec.kind) }}</td>
+      <td class="n sep win">{{ fmtv(m.expectation, m.spec.kind) }}</td>
+      <td class="n lead worth {{ worth_tier(m) }}">{{ worth(m) }}</td>
       <td class="l sep">
         {% if m.edge in ['offense', 'defense'] %}
-        <span class="chip {{ 'edge-cle' if m.edge_team == team else 'edge-opp' }}">{{ m.edge_team }} {{ 'offense' if m.edge == 'offense' else 'defense' }}</span>
+        <span class="chip {{ 'edge-cle' if m.edge_team == team else 'edge-opp' }}">{{ m.edge_team }} <span class="wide-only">{{ 'offense' if m.edge == 'offense' else 'defense' }}</span><span class="narrow-only-inline">{{ 'off' if m.edge == 'offense' else 'def' }}</span></span>
         {% elif m.edge == 'even' %}<span class="chip even">Even</span>
         {% else %}<span class="chip unknown">No data</span>{% endif %}
       </td>
@@ -353,20 +414,23 @@
   </tbody>
 </table>
 </div>
+{{ narrow_note('The league average and the expected figure show') }}
 {% endmacro %}
 
 {% macro unit_table(rows, offense, defense) %}
 <div class="scroll">
 <table>
   <thead>
-    <tr><th class="l" rowspan="2">Metric</th>
+    <tr class="groups"><th class="l" rowspan="2">Metric</th>
       <th class="group {{ tcls(offense) }}" colspan="3">{{ offense }} offense</th>
       <th class="group {{ tcls(defense) }}" colspan="3">{{ defense }} defense allowed</th>
       <th class="group" rowspan="2">League<br>weighted</th></tr>
     <tr>
+      <th class="l narrow-cell">Metric</th>
       {% for side in ['offense', 'defense'] %}
-      <th class="n sep lead">Weighted</th><th class="n">{{ this_year }}</th><th class="n">{{ last_year }}</th>
+      <th class="n sep lead {{ tcls(offense if side == 'offense' else defense) }}"><span class="wide-only">Weighted</span><span class="narrow-only-inline">{{ offense if side == 'offense' else defense }} {{ 'off' if side == 'offense' else 'def' }}</span></th><th class="n win">{{ this_year }}</th><th class="n win">{{ last_year }}</th>
       {% endfor %}
+      <th class="n narrow-cell">League</th>
     </tr>
   </thead>
   <tbody>
@@ -385,6 +449,7 @@
   </tbody>
 </table>
 </div>
+{{ narrow_note('The ' ~ this_year ~ ' and ' ~ last_year ~ ' columns show') }}
 {% endmacro %}
 
 {% macro pass_grid(frame, caption, good_when_high=true) %}
@@ -579,7 +644,7 @@
     "nan"), and as "Unspecified" when a player is on the practice report with no
     game designation yet. Neither is a status, so neither gets a chip. -#}
 {% macro status_chip(status) %}
-{% if not missing(status) and status|lower != 'unspecified' %}<span class="chip {{ 'edge-opp' if status in ['Out', 'Injured Reserve', 'Doubtful'] else 'even' }}">{{ status }}</span>{% endif %}
+{% if not missing(status) and status|lower != 'unspecified' %}<span class="chip {{ 'edge-opp' if status in ['Out', 'Injured Reserve', 'Doubtful'] else 'even' }}">{{ head_label(status) }}</span>{% endif %}
 {% endmacro %}
 
 <section class="page" id="phealth" role="tabpanel" aria-labelledby="tab-phealth" tabindex="0">
@@ -590,10 +655,10 @@
   <div class="scroll">
     <table>
       <thead>
-        <tr><th class="l" rowspan="2">Unit</th>
+        <tr class="groups"><th class="l" rowspan="2">Unit</th>
           <th class="group {{ tcls(team) }}" colspan="3">{{ team }}</th>
           <th class="group {{ tcls(opp) }}" colspan="3">{{ opp }}</th></tr>
-        <tr>{% for abbr in teams %}<th class="n sep lead">Available</th><th class="n">Snaps at risk</th><th class="l">Who</th>{% endfor %}</tr>
+        <tr><th class="l narrow-cell">Unit</th>{% for abbr in teams %}<th class="n sep lead {{ tcls(abbr) }}"><span class="wide-only">Available</span><span class="narrow-only-inline">{{ abbr }}</span></th><th class="n">{{ head_label('Snaps at risk') }}</th><th class="l win">Who</th>{% endfor %}</tr>
       </thead>
       <tbody>
         {% for row in health %}
@@ -624,7 +689,7 @@
   {% if data.injuries[abbr] %}
   <div class="scroll">
     <table>
-      <thead><tr><th class="l">Player</th><th class="l">Pos</th><th class="l">Injury</th><th class="l">Practice</th><th class="l">Status</th><th class="n">Plays</th><th class="l">Source</th></tr></thead>
+      <thead><tr><th class="l">Player</th><th class="l">Pos</th><th class="l">{{ head_label('Injury') }}</th><th class="l">{{ head_label('Practice') }}</th><th class="l">Status</th><th class="n">Plays</th><th class="l win">Source</th></tr></thead>
       <tbody>
         {% for row in data.injuries[abbr] %}
         {% set rate = play_rate(row.status, row.practice_final) %}
@@ -637,7 +702,7 @@
           {#- Before Friday a player can be on the practice report with no game
               designation; the feed calls that "Unspecified", which is not a status. -#}
           <td class="l">{% if not missing(row.status) and row.status|lower != 'unspecified' %}{{ status_chip(row.status) }}{% else %}–{% endif %}</td>
-          <td class="n">{% if rate %}{{ fmtv(rate.probability, 'pct') }}<small class="sublabel">n = {{ rate.sample|integer }}</small>{% else %}–{% endif %}</td>
+          <td class="n">{% if rate %}{{ fmtv(rate.probability, 'pct') }}<small class="sublabel wide-only">n = {{ rate.sample|integer }}</small>{% else %}–{% endif %}</td>
           <td class="l raw">{{ row.source }}</td>
         </tr>
         {% endfor %}
@@ -702,8 +767,8 @@
   <div class="scroll">
     <table>
       <thead>
-        <tr><th class="l" rowspan="2">Phase, EPA over average</th><th class="group" colspan="2">{{ this_year }}</th><th class="group" colspan="2">{{ last_year }}</th></tr>
-        <tr>{% for w in ['season', 'prior'] %}<th class="n sep {{ tcls(team) }}">{{ team }}</th><th class="n {{ tcls(opp) }}">{{ opp }}</th>{% endfor %}</tr>
+        <tr class="groups"><th class="l" rowspan="2">Phase, EPA over average</th><th class="group" colspan="2">{{ this_year }}</th><th class="group" colspan="2">{{ last_year }}</th></tr>
+        <tr><th class="l narrow-cell">Phase</th>{% for w in ['season', 'prior'] %}<th class="n sep {{ tcls(team) }} {{ 'win' if w == 'prior' }}">{{ team }}</th><th class="n {{ tcls(opp) }} {{ 'win' if w == 'prior' }}">{{ opp }}</th>{% endfor %}</tr>
       </thead>
       <tbody>
         {% for metric, label in [('fg_epa_oa', 'Field goals'), ('xp_epa_oa', 'Extra points'), ('punt_epa_oa', 'Punting'), ('punt_return_epa_oa', 'Punt returns'), ('kick_return_epa_oa', 'Kick returns'), ('kick_coverage_epa_oa', 'Kick coverage'), ('st_oa', 'All phases, total')] %}
@@ -715,7 +780,7 @@
           {% set present = frame is not none and not frame.empty and abbr in frame.index %}
           {% set v = frame.loc[abbr, metric] if present else none %}
           {% set r = ranks.loc[abbr, metric] if (present and metric in ranks.columns) else none %}
-          <td class="n {{ 'sep' if loop.first else '' }} {{ tier(r, frame|length if present else 0, true) }}">{{ fmtv(v, 'epa2') }}<span class="rk">{{ r|ordinal if (r is not none and not missing(r)) else '' }}</span></td>
+          <td class="n {{ 'sep' if loop.first else '' }} {{ 'win' if w == 'prior' }} {{ tier(r, frame|length if present else 0, true) }}">{{ fmtv(v, 'epa2') }}<span class="rk">{{ r|ordinal if (r is not none and not missing(r)) else '' }}</span></td>
           {% endfor %}
           {% endfor %}
         </tr>
@@ -733,13 +798,14 @@
   <div class="caption">{{ abbr }} · {{ table.title }}</div>
   <table>
     <thead>
-      <tr><th class="l" rowspan="2">Player</th>
+      <tr class="groups"><th class="l" rowspan="2">Player</th>
         {% if table.counting %}<th class="group" colspan="{{ table.counting|length }}">Totals</th>{% endif %}
         {% if table.rates %}<th class="group" colspan="{{ table.rates|length }}">Rates, with rank at the position</th>{% endif %}
       </tr>
       <tr>
-        {% for key, label, kind, source in table.counting %}<th class="n {{ 'sep' if loop.first }}">{{ label }}</th>{% endfor %}
-        {% for key, label, kind, source in table.rates %}<th class="n {{ 'sep' if loop.first }}">{{ label }}</th>{% endfor %}
+        <th class="l narrow-cell">Player</th>
+        {% for key, label, kind, source in table.counting %}<th class="n {{ 'sep' if loop.first }}">{{ head_label(label) }}</th>{% endfor %}
+        {% for key, label, kind, source in table.rates %}<th class="n {{ 'sep' if loop.first }} {{ 'win' if loop.index0 >= 2 }}">{{ head_label(label) }}</th>{% endfor %}
       </tr>
     </thead>
     <tbody>
@@ -753,7 +819,7 @@
            dict method and render every figure as a dash. #}
         {% for key, label, kind, source in table.columns %}
         {% set cell = row['cells'][key] %}
-        <td class="n {{ 'sep' if (loop.index0 == 0 or loop.index0 == table.counting|length) }} {{ tier(cell.rank, cell.of, true) }}">
+        <td class="n {{ 'sep' if (loop.index0 == 0 or loop.index0 == table.counting|length) }} {{ 'win' if loop.index0 >= table.counting|length + 2 }} {{ tier(cell.rank, cell.of, true) }}">
           {{- fmtv(cell.value, kind) -}}
           {%- if cell.rank and cell.of %}<span class="rk">{{ cell.rank|ordinal }}</span>{% endif -%}
         </td>
@@ -763,6 +829,7 @@
     </tbody>
   </table>
 </div>
+{{ narrow_note('The rates behind the first two show') }}
 {% endmacro %}
 
 <section class="page" id="pplayers" role="tabpanel" aria-labelledby="tab-pplayers" tabindex="0">
@@ -1036,12 +1103,12 @@
   <p class="sub">Every market on this page, on seasons the model never saw, by log-loss: lower is better and a coin flip scores {{ '%.3f'|format(bet.coin) }}. Measured against the closing line, which is the hardest price there is.</p>
   <div class="scroll">
     <table>
-      <thead><tr><th class="l">Market</th><th class="n">Seasons</th><th class="n">Games</th><th class="n sep">Log-loss</th><th class="n">Coin flip</th><th class="l sep">Reading</th></tr></thead>
+      <thead><tr><th class="l">Market</th><th class="n win">Seasons</th><th class="n win">Games</th><th class="n sep">Log-loss</th><th class="n">Coin flip</th><th class="l sep prose-cell">Reading</th></tr></thead>
       <tbody>
         {% for rec in bet.price_records %}
         <tr><td class="l metric prose">{{ rec.label }}<small class="sublabel">{{ rec.measured }}</small></td>
-          <td class="n">{{ rec.seasons[0] }}–{{ rec.seasons[1] }}</td>
-          <td class="n">{{ rec.games|integer }}</td>
+          <td class="n win">{{ rec.seasons[0] }}–{{ rec.seasons[1] }}</td>
+          <td class="n win">{{ rec.games|integer }}</td>
           <td class="n sep">{{ '%.3f'|format(rec.log_loss) }}</td>
           <td class="n">{{ '%.3f'|format(bet.coin) }}</td>
           <td class="l sep prose-cell">{{ rec.reading }}</td></tr>
