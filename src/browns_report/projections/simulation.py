@@ -231,11 +231,64 @@ def simulate(tables: Tables, home_points: float, away_points: float, *, game_id:
 
 
 @dataclass(frozen=True)
+class Shape:
+    """Corrections to the shape of a simulated game, applied before any price.
+
+    Both are measured outside the window they are graded on
+    (`scripts/experiments/simulation_shape.py`), because a constant fitted on
+    the window it is scored against is a tuned parameter wearing a
+    measurement's clothes.
+
+    * `margin_scale` / `total_scale` narrow or widen the simulated spread
+      around the projection. Drives drawn from a league-wide table carry the
+      differences *between* games as well as the variation within one, so
+      compounding 22 of them overstates a single game's spread.
+    * `margin_weights` reweights each absolute margin to the frequency
+      football really produces: our simulation lands on exactly 3 about 10% of
+      the time against a real 15%, and a spread near a key number is priced on
+      that mass.
+
+    The mean is preserved whatever the shape: every correction is re-centred
+    on the projection afterwards, so a fix to the tails cannot quietly become
+    a change to the scoring level.
+    """
+
+    margin_scale: float = 1.0
+    total_scale: float = 1.0
+    margin_weights: np.ndarray | None = None      # by absolute margin, 0..MAX_SHAPED_MARGIN
+
+
+MAX_SHAPED_MARGIN = 80
+
+
+def reshape(values: np.ndarray, projection: float, scale: float,
+            weights: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """Simulated outcomes scaled, reweighted and re-centred on `projection`.
+
+    Returns the whole-point outcomes and the weight of each, which is uniform
+    unless `weights` is given.
+    """
+    values = np.asarray(values, dtype=float)
+    if scale != 1.0:
+        middle = values.mean()
+        values = np.round(middle + (values - middle) * scale)
+    share = np.ones(len(values))
+    if weights is not None:
+        index = np.minimum(np.abs(values).astype(int), len(weights) - 1)
+        share = weights[index]
+        if share.sum() <= 0:
+            share = np.ones(len(values))
+    share = share / share.sum()
+    return values + round(projection - float(values @ share)), share
+
+
+@dataclass(frozen=True)
 class Prices:
     cover: float | None        # home margin beats the home line
     push: float | None         # lands on it
     over: float | None         # total beats the total line
     total_push: float | None
+    home_win: float | None = None     # a tie counted as half, as the backtest scores it
 
 
 def table_window(drive_rows: pd.DataFrame, season: int) -> pd.DataFrame:
@@ -246,7 +299,7 @@ def table_window(drive_rows: pd.DataFrame, season: int) -> pd.DataFrame:
 
 def closing_prices(tables: Tables, *, game_id: str, projected_margin: float,
                    projected_total: float, spread_line: float | None,
-                   total_line: float | None) -> Prices:
+                   total_line: float | None, shape: Shape = Shape()) -> Prices:
     """Cover and over probabilities exactly as the pre-registered test priced
     them (`scripts/experiments/possession_simulation.py`, the "recentred"
     variant): simulated, then shifted by whole points onto the projection.
@@ -261,11 +314,15 @@ def closing_prices(tables: Tables, *, game_id: str, projected_margin: float,
     home = (projected_total + projected_margin) / 2
     away = (projected_total - projected_margin) / 2
     game = simulate(tables, home, away, game_id=game_id)
-    margin = game.margin + round(projected_margin - game.margin.mean())
-    total = game.total + round(projected_total - game.total.mean())
+    margin, weight = reshape(game.margin, projected_margin, shape.margin_scale,
+                             shape.margin_weights)
+    total, total_weight = reshape(game.total, projected_total, shape.total_scale, None)
     cover = push = over = total_push = None
     if spread_line is not None:
-        cover, push = float(np.mean(margin > spread_line)), float(np.mean(margin == spread_line))
+        cover = float(weight @ (margin > spread_line))
+        push = float(weight @ (margin == spread_line))
     if total_line is not None:
-        over, total_push = float(np.mean(total > total_line)), float(np.mean(total == total_line))
-    return Prices(cover=cover, push=push, over=over, total_push=total_push)
+        over = float(total_weight @ (total > total_line))
+        total_push = float(total_weight @ (total == total_line))
+    home_win = float(weight @ (margin > 0)) + 0.5 * float(weight @ (margin == 0))
+    return Prices(cover=cover, push=push, over=over, total_push=total_push, home_win=home_win)

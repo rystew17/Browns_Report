@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from browns_report.projections import simulation as sim
@@ -83,3 +84,35 @@ def test_closing_prices_sit_on_the_projection_and_keep_the_push():
 def test_a_seasons_tables_read_only_the_five_seasons_before_it():
     rows = pd.DataFrame({"season": range(2010, 2027)})
     assert sorted(sim.table_window(rows, 2026)["season"]) == [2021, 2022, 2023, 2024, 2025]
+
+
+def test_a_reshaped_game_keeps_the_mean_it_was_given():
+    values = np.array([0.0, 7.0, 3.0, -3.0, 10.0, -7.0, 14.0, -10.0])
+    for scale in (0.5, 1.0, 1.4):
+        shaped, weight = sim.reshape(values, 3.0, scale, None)
+        assert abs(float(shaped @ weight) - 3.0) <= 0.5      # re-centred, to the whole point
+        assert np.array_equal(shaped, np.round(shaped))
+    # narrowing really narrows, and widening widens
+    narrow, _ = sim.reshape(values, 3.0, 0.5, None)
+    wide, _ = sim.reshape(values, 3.0, 1.5, None)
+    assert narrow.std() < values.std() < wide.std()
+
+
+def test_weights_move_mass_onto_a_key_number_without_moving_the_mean():
+    values = np.array([0.0, 7.0, 3.0, -3.0, 10.0, -7.0, 14.0, -10.0])
+    weights = np.ones(sim.MAX_SHAPED_MARGIN + 1)
+    weights[3] = 4.0
+    shaped, weight = sim.reshape(values, 3.0, 1.0, weights)
+    # the two outcomes that were +3 and -3 now carry four times their share
+    assert float(weight[[2, 3]].sum()) == pytest.approx(8 / 14)
+    assert len(shaped) == len(values)
+    assert abs(float(shaped @ weight) - 3.0) <= 0.5
+
+
+def test_the_default_shape_prices_exactly_as_before():
+    tables = sim.Tables.fit(_drives())
+    plain = sim.closing_prices(tables, game_id="g", projected_margin=3.0, projected_total=44.0,
+                               spread_line=3.0, total_line=44.0)
+    same = sim.closing_prices(tables, game_id="g", projected_margin=3.0, projected_total=44.0,
+                              spread_line=3.0, total_line=44.0, shape=sim.Shape())
+    assert plain == same and 0 < plain.home_win < 1
