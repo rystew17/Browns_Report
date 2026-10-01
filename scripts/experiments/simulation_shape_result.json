@@ -1,0 +1,68 @@
+{
+  "measured_on": [
+    2012,
+    2013,
+    2014,
+    2015
+  ],
+  "margin_scale": 0.8534166264119049,
+  "total_scale": 0.8839132983684904,
+  "weight_at_3": 1.6411410345351176,
+  "weight_at_7": 2.3694512319588723,
+  "weight_at_0": 0.2735060878071121,
+  "in_window_optimum": {
+    "margin_scale": 0.8696248442518851,
+    "total_scale": 0.8917563560027079
+  },
+  "markets": {
+    "cover": {
+      "tuning_current": 0.6933806974233211,
+      "tuning": {
+        "production": 0.6933806974233211,
+        "scale": 0.6945244847797172,
+        "keys": 0.6929456558334319,
+        "both": 0.6961295820501691
+      },
+      "variant": "keys",
+      "current": 0.7029560454102185,
+      "candidate": 0.7043382044185058,
+      "change": 0.0013821590082873424,
+      "se": 0.0007514884545104412,
+      "z": -1.8392285337074843,
+      "games": 2696,
+      "adopt": false
+    },
+    "over": {
+      "tuning_current": 0.6933278774220641,
+      "tuning": {
+        "production": 0.6933278774220641,
+        "scale": 0.6939176550777874,
+        "keys": 0.6933278774220641,
+        "both": 0.6939176550777874
+      },
+      "variant": "production",
+      "decision": "what we price with today won the tuning window; not confirmed"
+    },
+    "moneyline": {
+      "tuning_current": NaN,
+      "tuning": {
+        "production": 0.6180892831430678,
+        "scale": 0.6143228989734808,
+        "keys": 0.6176137524881005,
+        "both": 0.6146510712814277
+      },
+      "variant": "scale",
+      "current": 0.6243715157403957,
+      "candidate": 0.6237073536039168,
+      "change": -0.0006641621364788736,
+      "se": 0.0006926351328666258,
+      "z": 0.9588917814926449,
+      "games": 2761,
+      "adopt": false
+    }
+  },
+  "key_numbers": {
+    "observed_3": 0.14704817095255343,
+    "observed_7": 0.08475190148496921
+  }
+}

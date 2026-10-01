@@ -251,6 +251,19 @@ class Shape:
     The mean is preserved whatever the shape: every correction is re-centred
     on the projection afterwards, so a fix to the tails cannot quietly become
     a change to the scoring level.
+
+    **Both are measured, and neither is used.** On 2012-2015 the simulation
+    came out 17% too wide (margin scale 0.853, total 0.884) and short of the
+    key numbers (3 wants 1.64 times its mass, 7 wants 2.37; football lands on
+    exactly 3 in 14.7% of games and on 7 in 8.5%). Correcting either made
+    held-out prices worse: the key-number weights won the 2014-2015 tuning
+    window on covers and then lost 2016-2025 (+0.0014 log loss, z -1.8), the
+    narrowing lost the tuning window on both covers and overs, and on the
+    moneyline the narrowed simulation beat the current margin curve by 0.0007
+    (z 1.0), under the bar it was pre-registered against. A truer description
+    of the data is not a better price, which is the third time this project
+    has met that. The in-window optimum was 0.870 against the 0.853 measured
+    outside it, so the gap is small and on the record.
     """
 
     margin_scale: float = 1.0

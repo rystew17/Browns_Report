@@ -1164,3 +1164,17 @@ the model the oracle's rest-of-season quality takes held-out spread error from
 model and the closing line. Baseball found the opposite. So a better rating system
 is still worth building here: opponent-adjusted unit ratings are the obvious
 candidate, and this is the number any such work has to beat.
+
+**Simulation shape: measured, nothing adopted** (`scripts/experiments/simulation_shape.py`,
+pre-registered 05cd8b0, result JSON beside it). The simulation is 17% too wide
+(margin scale 0.853 measured on 2012-2015, in-window optimum 0.870) and misses the
+key numbers (needs 1.64x the mass on 3, 2.37x on 7; real rates 14.7% and 8.5%).
+Correcting either loses: keys won the cover tuning window then lost confirmation
+(z -1.8), scaling lost tuning on covers and overs, and the moneyline gain was
+z 1.0 against a bar of 2. Production pricing is unchanged.
+
+The width is the handoff's pooling trap: drives drawn from a league-wide table
+carry the differences between games as well as the variation within one. Note the
+script's moneyline baseline is NaN in 2012-13 (the probability layer needs two
+prior seasons), which made the tuning comparison for that market vacuous; the
+confirmation run against the real layer still said do not adopt.
