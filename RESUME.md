@@ -1063,10 +1063,9 @@ reclaimed.
 Held-out 2012-2025 after the leak fix: spread 10.1662 (was 10.1658), total 10.6308
 (10.6294), win log loss 0.6237 (0.6236). Leak worth ~0.001: negligible, now honest.
 
-**Ceiling** (`backtest.ceiling`): home-team baseline 55.6%, oracle (final season
-differential) 69.5%, model 65.1% = 68% of the ceiling's lift, closing line 66.4%
-= 78%. Gap to ceiling has no trend (r -0.08, p 0.79): season-to-season swings in
-accuracy are the ceiling moving, not the model decaying.
+**Oracle** (`backtest.oracle`; was `ceiling`, and the old reading was wrong, see
+2026-09-30 below): home-team baseline 55.6%, leave-one-out oracle 64.3%, model
+65.1%, closing line 66.4%.
 
 **Power.** Model vs close: spread MAE +0.20 (se 0.039); pick accuracy -1.3 pts
 (se 0.56) on 3,816 games. A +0.3-pt accuracy gain would need ~87 seasons to
@@ -1148,3 +1147,20 @@ recentring; simulated spread (~15 pts) is wider than real (~13.3).
 - `/api/rebuild/<run_id>`: a failed slot with no report is listed on the page for any game and can be rebuilt as of the slot's close (`build --game-id --as-of`), reading the snapshot it took and spending nothing. Not live, so no kickoff forecast (typical wind).
 - Sunday 2026-09-20's hand rebuild is recorded in the live run log as run a1b2c3d4e5f6 (`rebuild_of` e0b616f11e95); the failure entry is untouched.
 - Checked end to end in the browser against a scratch data folder: banner, log link, rebuild, banner cleared.
+
+## 2026-09-30: second handoff doc applied
+
+**The oracle leaked, and was never a ceiling.** `backtest.ceiling` picked the team
+with the better full-season point differential, which contains the game being
+judged: in a 17-game season that is a fourteenth of the record. Now
+`backtest.oracle` plus `backtest.season_quality`, each game left out of its own
+record. Leaky 69.5% against a fair 64.3%: the leak was worth 5.2 points, where
+baseball's was 1.9. **Our model (65.1%) beats a fair oracle.** The earlier claim
+that the model captured 68% of a ceiling was wrong and is deleted.
+
+**Team strength is not saturated** (`scripts/experiments/saturation.py`). Handing
+the model the oracle's rest-of-season quality takes held-out spread error from
+10.166 to 10.047 (z 3.38, 3,829 games), about 60% of the 0.193 still between the
+model and the closing line. Baseball found the opposite. So a better rating system
+is still worth building here: opponent-adjusted unit ratings are the obvious
+candidate, and this is the number any such work has to beat.

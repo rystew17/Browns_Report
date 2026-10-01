@@ -415,17 +415,28 @@ def test_the_weeks_slate_matches_each_games_own_projection():
     assert first.projected_total == pytest.approx(alone.game.total)
 
 
-def test_the_ceiling_is_the_oracle_that_knows_each_seasons_final_differential():
-    # A: +30, +3 (winning away), -17 -> +16 for the season, so the oracle picks A.
-    games = _games([(2020, "A", "B", 30, 0), (2020, "B", "A", 7, 10), (2020, "A", "B", 3, 20)])
+def test_a_game_is_left_out_of_the_record_it_is_judged_against():
+    # A beat B by 30, lost by 3 away, lost by 17: +10 over the season.
+    games = _games([(2020, "A", "B", 30, 0), (2020, "B", "A", 7, 4), (2020, "A", "B", 3, 20)])
+    quality = backtest.season_quality(games).set_index(["game_id", "team"])["others"]
+    # Judging game 0, A's other games are -3 and -17: -10 a game, and B's are +10.
+    assert quality[("g0", "A")] == pytest.approx(-10.0)
+    assert quality[("g0", "B")] == pytest.approx(10.0)
+    # Including game 0 would have made A the better team at +3.3 a game.
+    assert quality[("g2", "A")] == pytest.approx(13.5)
+
+
+def test_the_oracle_knows_the_rest_of_the_season_and_nothing_about_the_game():
+    games = _games([(2020, "A", "B", 30, 0), (2020, "B", "A", 7, 4), (2020, "A", "B", 3, 20)])
     held = games[["game_id", "season", "home_team", "away_team", "result", "spread_line"]].copy()
     held["spread_line"] = [3.0, -3.0, -3.0]
-    held["projected_margin"] = [1.0, 1.0, 1.0]         # always the home team
-    (row,) = backtest.ceiling(games, held).to_dict("records")
+    held["projected_margin"] = [1.0, 1.0, 1.0]          # always the home team
+    (row,) = backtest.oracle(games, held).to_dict("records")
     assert row["games"] == 3
-    assert row["baseline"] == pytest.approx(100 / 3)    # home won once
-    assert row["oracle"] == pytest.approx(200 / 3)      # A won twice of three
-    assert row["model"] == pytest.approx(100 / 3)
-    assert row["market"] == pytest.approx(100.0)
-    assert row["ceiling"] == pytest.approx(100 / 3)
-    assert row["model_share"] == pytest.approx(0.0) and row["market_share"] == pytest.approx(2.0)
+    assert row["baseline"] == pytest.approx(200 / 3)    # home won two of three
+    # Left out of its own game the oracle picks B, A, A, and is wrong every time:
+    # each team's rest-of-season record points away from what it just did.
+    assert row["oracle"] == pytest.approx(0.0)
+    assert row["model"] == pytest.approx(200 / 3)
+    assert row["market"] == pytest.approx(200 / 3)
+    assert "ceiling" not in row

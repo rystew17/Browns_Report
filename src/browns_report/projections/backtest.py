@@ -195,32 +195,60 @@ def run(games: pd.DataFrame, frame: pd.DataFrame, *, first_test: int = FIRST_TES
     return summary, projections
 
 
-def ceiling(games: pd.DataFrame, held_out: pd.DataFrame) -> pd.DataFrame:
-    """How much of the possible gain over "the home team wins" the model and
-    the closing line each captured, season by season.
+def season_quality(games: pd.DataFrame) -> pd.DataFrame:
+    """Each team's season point differential per game, with each game left out
+    of its own figure.
 
-    The ceiling is an oracle that cheats: it picks the team with the better
-    *final* point differential for the season, which no honest model can know.
-    Its lift over the home-team baseline is what that season's spread of
-    talent allowed, so a season where the model's accuracy fell is read
-    against a ceiling that may have fallen with it -- the Guardians model's
-    "decline" from 59% to 55% turned out to be exactly that.
-
-    Measured 2012-2025 (3,816 games without a tie): baseline 55.6%, oracle
-    69.5%, model 65.1% (68% of the ceiling's lift), closing line 66.4% (78%).
-    The model's gap to the ceiling has no trend (r = -0.08, p = 0.79).
+    A team's final record contains the very game being judged by it, and in a
+    17-game season one game is a fourteenth of it. An oracle built on the
+    record as it stands therefore knows the answer: the Guardians handoff
+    measured the leak at 1.9 points of accuracy, which was that oracle's whole
+    apparent edge.
     """
-    finished = games[games["finished"]]
-    differential: dict[tuple[int, str], float] = {}
+    rows = []
     for side, sign in (("home_team", 1.0), ("away_team", -1.0)):
-        for key, value in (finished.groupby(["season", side])["result"].sum() * sign).items():
-            differential[key] = differential.get(key, 0.0) + float(value)
+        part = games.loc[games["finished"], ["season", side, "game_id", "result"]].copy()
+        part["margin"] = part["result"] * sign
+        rows.append(part.rename(columns={side: "team"})[["season", "team", "game_id", "margin"]])
+    frame = pd.concat(rows, ignore_index=True)
+    totals = frame.groupby(["season", "team"])["margin"].agg(["sum", "size"])
+    frame = frame.join(totals, on=["season", "team"])
+    frame["others"] = (frame["sum"] - frame["margin"]) / (frame["size"] - 1).clip(lower=1)
+    return frame[["season", "team", "game_id", "others"]]
+
+
+def oracle(games: pd.DataFrame, held_out: pd.DataFrame) -> pd.DataFrame:
+    """How often each benchmark picked the winner, season by season.
+
+    The oracle knows each team's point differential over the *rest of* its
+    season: information no honest model has, left out of the game it judges so
+    that it is not simply reading the answer back (`season_quality`).
+
+    It is not a ceiling. It knows season-long team quality and nothing about
+    the game in front of it: not the starting quarterback, not who is out, not
+    the weather. A game-level model can beat it, and ours does. What it is
+    good for is the question in `scripts/experiments/saturation.py`: if
+    perfect knowledge of season-long quality adds nothing to the model, team
+    strength is saturated and every further gain has to come from what is
+    specific to the game.
+
+    Measured 2012-2025 (3,816 games, ties left out): home team always 55.6%,
+    oracle 64.3%, model 65.1%, closing line 66.4%. Leaving each game out of
+    its own record costs the oracle 5.2 points, which is what an earlier
+    version of this function reported as a ceiling the model fell short of.
+
+    Team strength is *not* saturated here: handing the model the oracle's
+    season quality takes spread error from 10.166 to 10.047 (z 3.4), about
+    60% of what is left between the model and the closing line. A better
+    rating system still has room, which is not what baseball found.
+    """
+    quality = season_quality(games).set_index(["game_id", "team"])["others"]
     scored = held_out[np.isfinite(held_out["projected_margin"]) & held_out["result"].notna()
                       & (held_out["result"] != 0)]
     home_won = scored["result"].to_numpy() > 0
-    home_better = np.array([differential.get((s, h), 0.0) >= differential.get((s, a), 0.0)
-                            for s, h, a in zip(scored["season"], scored["home_team"],
-                                               scored["away_team"])])
+    home_better = np.array([
+        quality.get((g, h), 0.0) >= quality.get((g, a), 0.0)
+        for g, h, a in zip(scored["game_id"], scored["home_team"], scored["away_team"])])
     hits = pd.DataFrame({
         "season": scored["season"].to_numpy(),
         "baseline": home_won,
@@ -230,7 +258,4 @@ def ceiling(games: pd.DataFrame, held_out: pd.DataFrame) -> pd.DataFrame:
     })
     out = hits.groupby("season").mean() * 100
     out.insert(0, "games", hits.groupby("season").size())
-    out["ceiling"] = out["oracle"] - out["baseline"]
-    out["model_share"] = (out["model"] - out["baseline"]) / out["ceiling"]
-    out["market_share"] = (out["market"] - out["baseline"]) / out["ceiling"]
     return out.reset_index()
