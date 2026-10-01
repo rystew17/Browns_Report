@@ -75,10 +75,12 @@ def main(out_path: Path) -> None:
     frame = base.assign(availability=edges["edge"],
                         availability_offense=edges["offense_edge"],
                         availability_defense=edges["defense_edge"])
-    covered = (edges["home_offense"] + edges["away_offense"]
-               + edges["home_defense"] + edges["away_defense"]) > 0
-    print(f"games with anybody ruled out: {covered.mean():.1%}; "
-          f"mean snaps out per team {np.mean(edges['home_offense'] + edges['home_defense']):.2f}")
+    # Over the seasons this feature exists for: the frame reaches back to 1999,
+    # where it is zero because nobody published a snap count.
+    measured = (games["season"] >= FIRST_SNAP_SEASON).to_numpy() & games["finished"].to_numpy()
+    out_per_team = (edges["home_offense"] + edges["home_defense"])[measured]
+    print(f"games with anybody ruled out: {(out_per_team > 0).mean():.1%}; "
+          f"mean snaps out per team {out_per_team.mean():.2f}")
 
     variants = {
         "production": model.SPREAD_FEATURES,

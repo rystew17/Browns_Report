@@ -16,6 +16,22 @@ live build fetches for the current week. What a live build cannot have is the
 inactive list, which is published 90 minutes before kickoff and lands in that
 file later, so a Friday build sees fewer players ruled out than this does on a
 finished week. That gap is the reason to measure before believing it.
+
+**Result: the nearest miss so far, and not adopted.** Pre-registered in
+`scripts/experiments/availability_features.py` (committed f0a52ef, before it
+ran). One number, the two sides' missing snaps against each other, took
+held-out spread error on 2016-2025 from 10.0163 to 9.9965: -0.0198 with a
+paired standard error of 0.0111, so z 1.78 against a bar of 2. Splitting
+offense from defense was worse than either (10.4222 in the tuning window
+against 10.4119 for the single number).
+
+That is the largest gain any candidate here has produced, and it would leave
+the model 0.023 from the closing line's 9.9736. The bar was set before the
+result for exactly this case, so nothing is adopted and nothing is re-cut to
+reach it. What would settle it is more games, not more variants. Whoever runs
+that must first check what a Friday build actually sees, because training
+read each week's finished injury file, and the inactive list lands in it
+after kickoff.
 """
 
 from __future__ import annotations
@@ -40,12 +56,22 @@ class Missing:
     frame: pd.DataFrame        # season, week, team, offense_out, defense_out
 
     def edge(self, games: pd.DataFrame) -> dict[str, np.ndarray]:
-        """Per game, each side's missing snaps and the difference between them."""
-        keyed = self.frame.set_index(["season", "week", "team"])
+        """Per game, each side's missing snaps and the difference between them.
+
+        Keys are built as plain Python values on both sides. The injury file's
+        season arrives as a nullable integer and its week as a float, and a
+        lookup by a numpy int32 against those silently returned the default:
+        half the games read as nobody missing, which halved the feature before
+        anybody measured it.
+        """
+        keyed = {}
+        for row in self.frame.itertuples(index=False):
+            keyed[(int(row.season), int(row.week), str(row.team))] = (float(row.offense_out),
+                                                                     float(row.defense_out))
         out = {}
         for side in ("home", "away"):
-            for unit in ("offense", "defense"):
-                values = [keyed[f"{unit}_out"].get((s, w, t), 0.0)
+            for position, unit in enumerate(("offense", "defense")):
+                values = [keyed.get((int(s), int(w), str(t)), (0.0, 0.0))[position]
                           for s, w, t in zip(games["season"], games["week"],
                                              games[f"{side}_team"])]
                 out[f"{side}_{unit}"] = np.nan_to_num(np.array(values, dtype=float))
@@ -65,8 +91,9 @@ def usual_share(snaps: pd.DataFrame) -> pd.DataFrame:
     which is as-of by construction.
     """
     frame = snaps[["season", "week", "team", "pfr_player_id", "offense_pct", "defense_pct"]].copy()
-    frame["week"] = pd.to_numeric(frame["week"], errors="coerce")
-    frame = frame.dropna(subset=["week"])
+    frame["week"] = pd.to_numeric(frame["week"], errors="coerce").astype(float)
+    frame["season"] = pd.to_numeric(frame["season"], errors="coerce").astype("Int64")
+    frame = frame.dropna(subset=["week", "season"])
     frame = frame.sort_values(["pfr_player_id", "season", "week"], kind="mergesort")
     for unit in ("offense", "defense"):
         column = f"{unit}_pct"
@@ -95,8 +122,9 @@ def missing(injuries: pd.DataFrame, snaps: pd.DataFrame, players: pd.DataFrame) 
     shares = shares.sort_values("week", kind="mergesort")
 
     rows = injuries[["season", "week", "team", "gsis_id", "report_status"]].copy()
-    rows["week"] = pd.to_numeric(rows["week"], errors="coerce")
-    rows = rows[rows["gsis_id"].notna() & rows["week"].notna()]
+    rows["week"] = pd.to_numeric(rows["week"], errors="coerce").astype(float)
+    rows["season"] = pd.to_numeric(rows["season"], errors="coerce").astype("Int64")
+    rows = rows[rows["gsis_id"].notna() & rows["week"].notna() & rows["season"].notna()]
     status = rows["report_status"].where(rows["report_status"].astype(str) != "nan")
     rows = rows.assign(weight=np.where(status.isin(RULED_OUT), 1.0,
                                        np.where(status.eq("Doubtful"), DOUBTFUL_WEIGHT, 0.0)))

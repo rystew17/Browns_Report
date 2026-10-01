@@ -1202,3 +1202,25 @@ Settled quantities, simulation against reality on 600 games: a team under 10 poi
 0.084 real against 0.100 simulated; total under 30, 0.112 against 0.145; total over
 50, 0.346 against 0.366; margin of exactly 3, 0.144 against 0.068; of exactly 7,
 0.086 against 0.046.
+
+### Availability as a state feature (2026-09-30): the nearest miss, not adopted
+
+`projections/availability.py` counts each player ruled out by the share of his
+unit's snaps he had been taking (doubtful 0.85, questionable not at all), from
+nflverse's weekly injury file joined to snap counts through the id crosswalk.
+Injuries for 2013-2022 were pulled into the corpus for this.
+
+Pre-registered (f0a52ef) before running. Held out 2016-2025, 2,761 games:
+
+| Variant | Tuning 2013-2015 | Confirmation |
+|---|---|---|
+| Production | 10.4132 | 10.0163 |
+| + availability edge | 10.4119 | **9.9965** (-0.0198, se 0.0111, z 1.78) |
+| + offense and defense split | 10.4222 | not run |
+
+z 1.78 against a bar of 2, so not adopted. It is the largest gain any candidate
+has produced, and would sit 0.023 from the closing line (9.9736). Settle it with
+more games, not more variants, and check the serving value first: training reads
+a finished week's injury file, while a Friday build reads it before the inactive
+list exists. 75% of games since 2013 have somebody ruled out, averaging 0.95 of a
+team's snap share.

@@ -64,3 +64,17 @@ def test_the_edge_runs_toward_the_side_with_more_of_its_snaps_available():
     away_only = missing.edge(pd.DataFrame([{"season": 2024, "week": 9,
                                             "home_team": "CLE", "away_team": "PIT"}]))
     assert away_only["edge"][0] == 0.0
+
+
+def test_a_lookup_survives_the_types_each_source_publishes():
+    """The injury file publishes a nullable season and a float week; the
+    schedule publishes int32. A mismatch returned the default silently."""
+    frame = pd.DataFrame({"season": pd.array([2024], dtype="Int64"),
+                          "week": [3.0], "team": ["CLE"],
+                          "offense_out": [1.5], "defense_out": [0.5]})
+    games = pd.DataFrame({"season": np.array([2024], dtype="int32"),
+                          "week": np.array([3], dtype="int32"),
+                          "home_team": ["CLE"], "away_team": ["PIT"]})
+    edge = availability.Missing(frame=frame).edge(games)
+    assert edge["home_offense"][0] == 1.5 and edge["home_defense"][0] == 0.5
+    assert edge["edge"][0] == -2.0
