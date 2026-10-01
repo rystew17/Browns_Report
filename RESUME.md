@@ -1173,8 +1173,32 @@ Correcting either loses: keys won the cover tuning window then lost confirmation
 (z -1.8), scaling lost tuning on covers and overs, and the moneyline gain was
 z 1.0 against a bar of 2. Production pricing is unchanged.
 
-The width is the handoff's pooling trap: drives drawn from a league-wide table
-carry the differences between games as well as the variation within one. Note the
+(The pooling-trap explanation first written here was wrong; the diagnostics below
+measured it at 1.3% of drive variance.) Note the
 script's moneyline baseline is NaN in 2012-13 (the probability layer needs two
 prior seasons), which made the tuning comparison for that market vacuous; the
 confirmation run against the real layer still said do not adopt.
+
+### Why the simulation's shape is wrong (2026-09-30, diagnostics only)
+
+`scripts/experiments/possession_dependence.py`, on 2012-2025. Nothing adopted.
+
+| Measurement | Result |
+|---|---|
+| Between-game share of drive-points variance | 0.116 of 9.099 (1.3%): the pooling trap is not the cause |
+| A drive against the same team's next | r = +0.033 (78,094 pairs) |
+| A drive against the other side's reply | r = -0.033 (81,923 pairs) |
+| First half against second, same team | r = +0.020 (7,658 team-games) |
+| Drive count against points per drive | r = -0.375; count against game total r = +0.009 |
+| The two sides' scores | r = -0.031 across games; within a matchup, about +12 points squared of shared movement |
+
+Possessions are effectively independent, as baseball found and against what the
+handoff expected for football. What the simulation lacks is a shared per-game
+factor (which narrows the margin) and a drive count tied to the scoring rate (it
+draws them independently). Those two together, pre-registered, are the next shape
+attempt if there is one.
+
+Settled quantities, simulation against reality on 600 games: a team under 10 points
+0.084 real against 0.100 simulated; total under 30, 0.112 against 0.145; total over
+50, 0.346 against 0.366; margin of exactly 3, 0.144 against 0.068; of exactly 7,
+0.086 against 0.046.
