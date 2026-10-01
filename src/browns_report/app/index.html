@@ -80,6 +80,7 @@
   <div class="card">
     <h2>Reports</h2>
     <div id="reports" class="empty">Loading…</div>
+    <p class="muted">A share link opens that one report for anyone you send it to. It does not carry your own link's access to the build button or the odds quota.</p>
   </div>
 
   <div class="card">
@@ -158,8 +159,17 @@ async function loadReports() {
     + rows.map(r => `<tr><td class="reportname">${esc(r.name)}<div class="muted">${r.size_kb} KB</div></td>
         <td class="muted">${esc(r.modified)}</td>
         <td><div class="acts"><a href="/report/${encodeURIComponent(r.name)}" target="_blank" rel="noopener">Open</a>
-        <a href="/download/${encodeURIComponent(r.name)}" download>Download</a></div></td></tr>`).join("")
+        <a href="/download/${encodeURIComponent(r.name)}" download>Download</a>
+        <button class="share" data-name="${esc(r.name)}">Copy share link</button></div></td></tr>`).join("")
     + "</tbody></table>";
+  document.querySelectorAll("button.share").forEach(b => b.onclick = async () => {
+    const res = await fetch(`/api/share/${encodeURIComponent(b.dataset.name)}`);
+    const body = await res.json();
+    if (!body.url) { setStatus("Could not make a share link.", "err"); return; }
+    try { await navigator.clipboard.writeText(body.url); b.textContent = "Link copied"; }
+    catch (err) { window.prompt("Share this link:", body.url); }
+    setTimeout(() => { b.textContent = "Copy share link"; }, 4000);
+  });
 }
 
 let following = null;

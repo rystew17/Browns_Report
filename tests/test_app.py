@@ -326,3 +326,32 @@ def test_a_failed_slot_stays_listed_until_something_rebuilds_it():
     listed = main.unrecovered(runs)
     assert [(r["game_id"], r["slot"]) for r in listed] == [("2026_02_CLE_TB", "close")]
     assert listed[0]["log"] is True
+
+
+def test_a_share_link_opens_that_report_and_nothing_else(app):
+    settings, client = app
+    name = "2026-09-20_CLE-at-TB.html"
+    headers = {"x-access-token": "tok-123"}
+    url = client.get(f"/api/share/{name}", headers=headers).json()["url"]
+    assert url.endswith(main.share_path(name, "tok-123"))
+    link = url[len("http://testserver"):]
+    fresh = TestClient(main.app)                      # somebody else, no token, no cookie
+    assert fresh.get(link).text == "<p>report</p>"
+    # and it carries nothing else: not the app, not another report, not a build
+    assert fresh.get("/").status_code == 404
+    assert fresh.get("/api/reports").status_code == 404
+    assert fresh.post("/api/generate").status_code == 404
+    signature = link.split("s=")[1]
+    (settings.output_dir / "other.html").write_text("<p>other</p>", encoding="utf-8")
+    assert fresh.get(f"/share/other.html?s={signature}").status_code == 404
+    assert fresh.get(f"/share/{name}?s=0" + signature[1:]).status_code == 404
+    assert fresh.get(f"/share/{name}").status_code == 404
+
+
+def test_a_share_link_is_the_plain_link_when_nothing_is_gated(tmp_path, monkeypatch):
+    settings = SimpleNamespace(access_token="", data_dir=tmp_path, output_dir=tmp_path / "out")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "r.html").write_text("<p>r</p>", encoding="utf-8")
+    monkeypatch.setattr(main, "_settings", lambda: settings)
+    client = TestClient(main.app)
+    assert client.get("/api/share/r.html").json()["url"].endswith("/report/r.html")

@@ -22,6 +22,8 @@ memory, and was nearly lost with it.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -31,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, PlainTextResponse,
@@ -152,12 +155,38 @@ def _why_it_died(returncode: int | None, step: str) -> str:
 # Not authentication, and it does not pretend to be: a shared secret that keeps
 # a leaked URL from becoming a public way to spend the shared odds quota.
 # Unset, the app is open, which is what a laptop wants.
+#
+# A report is shared by a link of its own. Passing the access token to someone
+# would also hand them the build button and the odds quota behind it, so a
+# share link instead carries a signature of that one report's name: it opens
+# that report and reaches nothing else, needs no account, and cannot be
+# guessed from another report's link.
+
+
+def share_signature(name: str, token: str) -> str:
+    return hmac.new(token.encode(), f"report:{name}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def share_path(name: str, token: str) -> str:
+    return f"/share/{name}?s={share_signature(name, token)}"
+
+
+def _shared(request: Request, expected: str) -> bool:
+    """A valid share link for the report the path names."""
+    prefix = "/share/"
+    if request.method != "GET" or not request.url.path.startswith(prefix):
+        return False
+    name = unquote(request.url.path[len(prefix):])
+    supplied = request.query_params.get("s", "")
+    return bool(name) and secrets.compare_digest(supplied, share_signature(name, expected))
 
 
 @app.middleware("http")
 async def _require_token(request: Request, call_next):
     expected = _settings().access_token
     if not expected:
+        return await call_next(request)
+    if _shared(request, expected):
         return await call_next(request)
     supplied = (request.query_params.get("k") or request.headers.get("x-access-token", "")
                 or request.cookies.get(TOKEN_COOKIE, ""))
@@ -467,6 +496,29 @@ def _safe_report(name: str) -> Path:
 async def view_report(name: str) -> FileResponse:
     return FileResponse(_safe_report(name), media_type="text/html",
                         headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/share/{name}")
+async def shared_report(name: str) -> FileResponse:
+    """One report, read-only, for someone holding its share link.
+
+    The token middleware lets this through only when the signature matches the
+    report in the path, so a share link opens that report and nothing else:
+    no other report, no build, no API, no run log.
+    """
+    return FileResponse(_safe_report(name), media_type="text/html",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/share/{name}")
+async def share_link(name: str, request: Request) -> JSONResponse:
+    """The link to hand to somebody else, for the page's copy button."""
+    report = _safe_report(name)
+    token = _settings().access_token
+    if not token:
+        # With no token the whole app is open, so its ordinary link is the link.
+        return JSONResponse({"url": str(request.base_url)[:-1] + f"/report/{report.name}"})
+    return JSONResponse({"url": str(request.base_url)[:-1] + share_path(report.name, token)})
 
 
 @app.get("/download/{name}")
