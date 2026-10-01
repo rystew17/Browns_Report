@@ -44,6 +44,11 @@ EXPERIENCE_PRIOR = (
     (40, 0.010),
 )
 VETERAN_PRIOR = 0.044
+# Re-measured 2026-09-30 on 2010-2025 (scripts/experiments/experience_prior.py),
+# because a recorded explanation decays: every bucket came back within 0.02 of
+# the figures above, the widest being the 17th-40th start at -0.008 against
+# +0.010. Nothing to change. First starts of the last five seasons ran -0.212,
+# worse than the -0.170 here, on 59 games: too few to move it on.
 
 # How much last season's league EPA per dropback counts toward this season's
 # baseline, in dropbacks: about one week of league passing. Chosen before the
