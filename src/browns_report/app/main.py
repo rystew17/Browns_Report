@@ -515,10 +515,14 @@ async def share_link(name: str, request: Request) -> JSONResponse:
     """The link to hand to somebody else, for the page's copy button."""
     report = _safe_report(name)
     token = _settings().access_token
+    # Cloud Run ends TLS in front of the app, so the app sees http and a link
+    # built from what it sees costs the person a redirect.
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+    base = str(request.base_url)[:-1].replace("http://", f"{scheme}://", 1)
     if not token:
         # With no token the whole app is open, so its ordinary link is the link.
-        return JSONResponse({"url": str(request.base_url)[:-1] + f"/report/{report.name}"})
-    return JSONResponse({"url": str(request.base_url)[:-1] + share_path(report.name, token)})
+        return JSONResponse({"url": f"{base}/report/{report.name}"})
+    return JSONResponse({"url": base + share_path(report.name, token)})
 
 
 @app.get("/download/{name}")

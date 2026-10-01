@@ -355,3 +355,10 @@ def test_a_share_link_is_the_plain_link_when_nothing_is_gated(tmp_path, monkeypa
     monkeypatch.setattr(main, "_settings", lambda: settings)
     client = TestClient(main.app)
     assert client.get("/api/share/r.html").json()["url"].endswith("/report/r.html")
+
+
+def test_a_share_link_is_https_when_the_proxy_ended_the_tls(app):
+    _, client = app
+    url = client.get("/api/share/2026-09-20_CLE-at-TB.html",
+                     headers={"x-access-token": "tok-123", "x-forwarded-proto": "https"}).json()["url"]
+    assert url.startswith("https://")
