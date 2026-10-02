@@ -54,16 +54,11 @@ def _notes(page, board, rows, played, health_found) -> dict:
     if sample:
         game_note.append(sample)
 
-    projected = data.projection
     return {
         "game_note": game_note,
         "unit_story": {offense: story.matchup_story(board[offense]) for offense in teams},
         "health_story": story.health_story(health_found, teams),
         "projection_note": notes.projection_note(data.projection, ledger),
-        # The record the page prints, said in words: the contract's backtest,
-        # which is the one the table reads, not the engine's own result.
-        "backtest_note": ([notes.backtest_sentence(projected.backtest)]
-                          if projected is not None else []),
         "player_projection_note": notes.player_projection_note(
             data.player_projections, data.player_backtest, ledger, teams=teams),
     }

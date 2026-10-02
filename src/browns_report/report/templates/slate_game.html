@@ -351,7 +351,6 @@
       </tbody>
     </table>
   </div>
-  {{ read([(none, backtest_note)], label='The record') }}
   {% if d.disagreement_table %}
   <h3>When the model and the market disagree</h3>
   <p class="sub">A large disagreement is where the model has been most wrong, not a signal. Winning at standard betting prices needs {{ fmtv(d.disagreement_table[0].BREAK_EVEN, 'pct') }} of results.</p>

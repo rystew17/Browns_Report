@@ -162,6 +162,22 @@ def test_the_house_rules_hold_on_every_page(built):
         assert '<details class="sec" id="s-units">' in html
 
 
+def test_a_page_never_prints_the_same_sentence_twice(built):
+    """The house rule, and a trap this page fell into: the projection note
+    already ends on the held-out record, so a second card repeating it put the
+    same two sentences on one page."""
+    _out, pages = built
+    for name, html in pages.items():
+        cards = re.findall(r'<div class="read"[^>]*>(.*?)</div>', html, re.S)
+        said = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", block)).strip()
+                for card in cards
+                for block in re.findall(r"<p>(.*?)</p>", card, re.S)]
+        # The card's own label is a <p> too, and several cards share one.
+        said = [s for s in said if s and not s.isupper()]
+        repeated = sorted({s for s in said if said.count(s) > 1})
+        assert not repeated, f"{name} prints these twice: {repeated}"
+
+
 def test_two_builds_of_the_same_week_are_the_same_report(settings):
     """Reproducibility, the repo's acid test: same cutoff, same pages, apart
     from the run id and the build stamp."""

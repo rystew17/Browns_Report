@@ -7,6 +7,7 @@ mechanical faults that have actually reached a built page.
 
     python scripts/read_notes.py                    # every file in out/
     python scripts/read_notes.py out/2026-09-20_CLE-at-TB.html
+    python scripts/read_notes.py out/slate/2026-wk04/*.html
 
 Worth running against more than one game. Every regression in the voice so far
 was found by building week 1, when neither club has played, or a game with
@@ -40,6 +41,17 @@ PAGES = {
     "pplayers": "Player appendix",
 }
 
+# The slate report's pages are collapsible <details> sections rather than
+# tabs, and they close with </details>. Same cards inside, same rules.
+SLATE_PAGES = {
+    "s-game": "The game",
+    "s-proj": "The projection",
+    "s-units": "Unit matchups",
+    "s-health": "Who is out",
+    "s-players": "Player estimates",
+    "s-record": "How the model has done",
+}
+
 # Each of these has reached a built report at least once.
 DOUBLED = (" the the ", " a a ", " is is ", " of of ", " in in ", " for for ",
            " at at ", " an an ", " to to ", " and and ", " a an ", " an a ")
@@ -52,11 +64,14 @@ def _text(fragment: str) -> str:
 
 def sentences_by_page(doc: str) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
-    for page_id, title in PAGES.items():
+    slate = 'class="sec"' in doc
+    pages = SLATE_PAGES if slate else PAGES
+    closer = "</details>" if slate else "</section>"
+    for page_id, title in pages.items():
         parts = doc.split(f'id="{page_id}"', 1)
         if len(parts) < 2:
             continue
-        body = parts[1].split("</section>", 1)[0]
+        body = parts[1].split(closer, 1)[0]
         said = []
         for card in re.findall(r'<div class="read"[^>]*>(.*?)</div>', body, re.S):
             said += [_text(p) for p in re.findall(r"<p>(.*?)</p>", card, re.S)]
