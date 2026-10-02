@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week {{ build.week }} slate · {{ build.season }} · Slate Report</title>
+<meta name="description" content="Every game of week {{ build.week }}, {{ build.season }}: the model's number and the market's, each with its own page.">
+<meta name="theme-color" content="#311d00">
+{% include "_style.html" %}
+</head>
+<body>
+<div class="wrap">
+
+{%- macro head_label(label) -%}
+{%- set short = short_label(label) -%}
+{%- if short != label %}<span class="wide-only">{{ label }}</span><span class="narrow-only-inline">{{ short }}</span>{% else %}{{ label }}{% endif -%}
+{%- endmacro %}
+
+<header>
+  <p class="eyebrow">Slate Report · {{ build.season }}</p>
+  <h1>Week {{ build.week }}</h1>
+  <div class="meta">
+    <span><b>{{ rows|length }} game{{ '' if rows|length == 1 else 's' }}</b></span>
+    <span>Data as of {{ build.as_of|stamp }} ET</span>
+    <span>Run {{ build.run_id }}</span>
+  </div>
+  <p class="sub">One page per game: the matchup, the whole projection, the posted lines and our own numbers beside them, who is out, and a median for every card player. The model is fitted on results and quarterbacks and has never read a line. Held out, it trails the closing line, so nothing here is advice.</p>
+</header>
+
+<div class="scroll">
+<table class="board tight">
+  <thead>
+    <tr>
+      <th class="l">Game</th>
+      <th class="l">Kickoff</th>
+      <th class="n sep lead">{{ head_label('Model margin') }}</th>
+      <th class="n">{{ head_label('Market line') }}</th>
+      <th class="n sep">{{ head_label('Model total') }}</th>
+      <th class="n">{{ head_label('Market total') }}</th>
+      <th class="n sep lead">{{ head_label('Home win') }}</th>
+      <th class="l sep">{{ head_label('Disagreement') }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="l metric">{% if row.href %}<a href="{{ row.href }}">{{ row.away }} at {{ row.home }}</a>{% else %}{{ row.away }} at {{ row.home }}{% endif %}<small class="sublabel">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small></td>
+      <td class="l">{{ kickoff_et(row.kickoff) }}</td>
+      {% if row.projected %}
+      <td class="n sep lead">{{ row.model_favorite }} {{ '%.1f'|format(row.model_margin|abs) }}</td>
+      <td class="n">{% if row.market_margin is not none %}{{ row.market_favorite }} {{ '%.1f'|format(row.market_margin|abs) }}{% else %}–{% endif %}</td>
+      <td class="n sep">{{ '%.0f'|format(row.model_total) }}</td>
+      <td class="n">{{ '%g'|format(row.market_total) if row.market_total is not none else '–' }}</td>
+      <td class="n sep lead">{{ fmtv(row.win_probability, 'pct') }}</td>
+      <td class="l sep">{% if row.gap is not none %}{{ '%.1f'|format(row.gap|abs) }} points{% if row.model_side %} toward {{ row.model_side }}{% endif %}{% else %}–{% endif %}</td>
+      {% else %}
+      <td class="n sep lead">–</td><td class="n">–</td><td class="n sep">–</td><td class="n">–</td>
+      <td class="n sep lead">–</td><td class="l sep">{{ row.note }}</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="sub">A gap between the model and the line is a disagreement, not an edge: bucketed by its size, the result landed on the model's side 47% to 54% of the time held out, and never past the 52.4% a standard price needs. Each page carries that record.</p>
+
+{% if build.skipped %}
+<h3>Not on the slate</h3>
+<ul class="warn">
+  {% for game_id, why in build.skipped.items() %}<li>{{ game_id }}: {{ why }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+{% if build.warnings %}
+<h3>Warnings from this build</h3>
+<ul class="warn">{% for warning in build.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+{% endif %}
+
+<footer>
+  <p>Not gambling advice. Built {{ generated }}{% if git_sha %} · code {{ git_sha }}{% endif %}.</p>
+</footer>
+</div>
+</body>
+</html>

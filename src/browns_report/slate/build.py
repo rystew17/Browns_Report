@@ -21,6 +21,7 @@ chart is worth less than fifteen pages and a note.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,6 +66,11 @@ class SlateBuild:
     # Games of the week that are not pages: already played, or unprojectable.
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # Every corpus file this build read, taken once when the reading is done.
+    # Each page lists the same set because each page was built from the same
+    # read; taking it per page instead would hand page one fewer files than
+    # page fifteen purely because of the order they were built in.
+    provenance: list[dict] = field(default_factory=list)
 
     @property
     def season(self) -> int:
@@ -93,12 +99,15 @@ def _forecast(archiver: Archiver, game: GameContext, warnings: list[str]) -> dic
 
 
 def build(settings: Settings, *, as_of: datetime | None = None, live: bool | None = None,
-          corpus: Corpus | None = None, only: list[str] | None = None) -> SlateBuild:
+          corpus: Corpus | None = None, only: list[str] | None = None,
+          progress: Callable[[str], None] = lambda _text: None) -> SlateBuild:
     """Build every game of the current week.
 
     `as_of` fixes the cutoff for the whole slate, so every page reads the same
     history; `only` limits the build to named game ids, for iterating on one
-    page without paying for the week.
+    page without paying for the week. `progress` is called with one line per
+    stage, because a build this long reads as a hung one when it prints
+    nothing for a minute.
     """
     built_at = datetime.now(timezone.utc)
     corpus = corpus or Corpus(settings.data_dir / "corpus")
@@ -116,8 +125,10 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
         to_build = to_build[to_build["game_id"].isin(set(only))]
     contexts = [context_from_row(row, team=str(row["away_team"]))
                 for _, row in to_build.iterrows()]
+    progress(f"week {slate.season} wk{slate.week}: {len(contexts)} games to build")
     if live:
         for position, game in enumerate(contexts):
+            progress(f"snapshots {position + 1}/{len(contexts)}: {game.label} ...")
             warnings += capture(snapshot_root, archiver, game=game, nfl_com=position == 0)
         # After capturing, as the single-game build does: a cutoff stamped
         # before the snapshots it just took would ignore them.
@@ -129,6 +140,7 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
     forecasts = {g.game_id: _forecast(archiver, g, warnings) for g in contexts} if live else {}
     forecasts = {k: v for k, v in forecasts.items() if v}
 
+    progress("reading the corpus once for the week ...")
     league_frames = preview.load_league(corpus, season=slate.season, cutoff=cutoff,
                                         schedule_all=schedule_all)
     build_out = SlateBuild(run_id=uuid.uuid4().hex[:12], built_at=built_at, as_of=cutoff,
@@ -151,13 +163,16 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
     for game_id, bundle in bundles.items():
         bundle.forecast = forecasts.get(game_id)
 
+    progress("league metrics ...")
     league = team_report.build_league(next(iter(bundles.values())))
     cache_dir = settings.data_dir / "derived"
+    progress("fitting the game model once, projecting every game ...")
     projected = slate_projections.project_slate(
         corpus, slate, as_of=cutoff, cache_dir=cache_dir, forecasts=forecasts)
     build_out.warnings += projected.warnings
 
-    for game_id, bundle in bundles.items():
+    for position, (game_id, bundle) in enumerate(bundles.items(), start=1):
+        progress(f"metrics {position}/{len(bundles)}: {bundle.game.label} ...")
         data = team_report.build(bundle, league=league)
         projection = projected.get(game_id)
         if projection is None:
@@ -168,7 +183,9 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
         data.game_history = projected.games
         build_out.games.append(GameBuild(game=bundle.game, bundle=bundle, data=data))
 
+    progress("player projections, one fit for the week ...")
     _attach_players(corpus, cache_dir, projected, build_out)
+    build_out.provenance = corpus.provenance()
     build_out.games.sort(key=lambda g: (g.game.kickoff_utc or built_at, g.game.game_id))
     return build_out
 

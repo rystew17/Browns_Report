@@ -145,6 +145,36 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_slate(args: argparse.Namespace) -> int:
+    """Every game of the week, one condensed page each."""
+    from browns_report.ingest.corpus import Corpus
+    from browns_report.slate import build as slate_build
+    from browns_report.slate import render as slate_render
+
+    settings = load_settings()
+    step = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
+    step("gathering the week ...")
+    try:
+        built = slate_build.build(
+            settings, as_of=_parse_instant(args.as_of) if args.as_of else None,
+            live=False if args.no_live else None,
+            corpus=Corpus(settings.data_dir / "corpus"),
+            only=args.game_id or None, progress=step)
+    except (LookupError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    step(f"rendering {len(built.games)} pages ...")
+    paths = slate_render.render_all(built, output_dir=settings.output_dir)
+    print(f"week {built.season} wk{built.week} · {len(built.games)} games · "
+          f"as of {built.as_of.isoformat()} · live={built.live}", file=sys.stderr)
+    for game_id, why in built.skipped.items():
+        print(f"  skipped {game_id}: {why}", file=sys.stderr)
+    for warning in built.warnings:
+        print(f"  warning: {warning}", file=sys.stderr)
+    print(paths[-1])
+    return 0
+
+
 def cmd_props(args: argparse.Namespace) -> int:
     """A props snapshot on its own, ahead of a build.
 
@@ -213,6 +243,14 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--no-live", action="store_true",
                        help="skip snapshots, ESPN summary and forecast")
     build.set_defaults(func=cmd_build)
+
+    slate = sub.add_parser("slate", help="build a condensed page for every game of the week")
+    slate.add_argument("--as-of", help="build as of an instant, e.g. 2026-10-04T12:00-04:00")
+    slate.add_argument("--game-id", action="append",
+                       help="limit to one game; repeat for several")
+    slate.add_argument("--no-live", action="store_true",
+                       help="skip snapshots and forecasts")
+    slate.set_defaults(func=cmd_slate)
 
     props = sub.add_parser("props", help="take a props snapshot for the next game, if allowed")
     props.add_argument("--date", default="today")

@@ -12,7 +12,13 @@ import re
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "browns_report" / "report"
+# One stylesheet serves every page, so it lives in its own partial; the
+# templates that include it are checked against it.
+STYLE = SRC / "templates" / "_style.html"
 TEMPLATE = SRC / "templates" / "report.html"
+SLATE = SRC / "templates" / "slate_game.html"
+SLATE_INDEX = SRC / "templates" / "slate_index.html"
+TEMPLATES = [TEMPLATE, SLATE, SLATE_INDEX]
 PYTHON = [SRC / "format.py", SRC / "render_html.py"]
 
 USE = re.compile(r"var\(\s*(--[a-z0-9-]+)")
@@ -20,7 +26,7 @@ DECLARE = re.compile(r"(?:^|[{;\s])(--[a-z0-9-]+)\s*:")
 
 
 def declared() -> set[str]:
-    css = TEMPLATE.read_text(encoding="utf-8")
+    css = STYLE.read_text(encoding="utf-8")
     return {name for name in DECLARE.findall(css)
             if not re.search(rf"var\(\s*{re.escape(name)}\s*:", css)}
 
@@ -45,7 +51,7 @@ def test_the_good_and_bad_tints_stay_apart_without_green_vs_red():
     collapses. Two earlier palettes failed here: near-white tints (#edf6f1 /
     #fceeec), then a light peach that still read as green.
     """
-    css = TEMPLATE.read_text(encoding="utf-8")
+    css = STYLE.read_text(encoding="utf-8")
     for good, bad in (("--t-good", "--t-poor"), ("--t-elite", "--t-worst"),
                       ("--good-bg", "--bad-bg")):
         blue_gap = abs(_hex(css, good)[2] - _hex(css, bad)[2])
@@ -56,7 +62,7 @@ def test_every_referenced_variable_is_declared():
     known = declared()
     missing = {
         f"{path.name}: {name}"
-        for path in (TEMPLATE, *PYTHON)
+        for path in (STYLE, *TEMPLATES, *PYTHON)
         for name in set(USE.findall(path.read_text(encoding="utf-8"))) - known
     }
     assert not missing, "undefined var() silently voids the declaration:\n  " + "\n  ".join(sorted(missing))
@@ -70,7 +76,8 @@ def test_a_phone_drops_the_same_columns_the_template_marks():
     at 1280px none of these rules apply.
     """
     html = TEMPLATE.read_text(encoding="utf-8")
-    narrow = "".join(html.split("@media (max-width:900px)")[1:])
+    narrow = "".join(STYLE.read_text(encoding="utf-8").split("@media (max-width:900px)")[1:])
+    assert '{% include "_style.html" %}' in html, "the report must include the shared stylesheet"
     for rule in ("th.win, td.win, td.raw { display:none; }",
                  "thead tr.groups { display:none; }",
                  ".narrow-cell { display:table-cell; }",
