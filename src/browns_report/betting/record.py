@@ -37,11 +37,11 @@ SIMULATED = (
         label="Spread: home covers", seasons=(2016, 2025), games=2696, log_loss=0.7030,
         reading="worse than a coin flip: the model's disagreements with the closing "
                 "line are mostly noise",
-        measured="pre-registered test, 2026-09-21"),
+        measured="pre-registered test, Sep 2026"),
     PriceRecord(
         label="Total: over", seasons=(2016, 2025), games=2738, log_loss=0.6969,
         reading="worse than a coin flip, and better than the curve it replaced (0.6993)",
-        measured="pre-registered test, 2026-09-21"),
+        measured="pre-registered test, Sep 2026"),
 )
 
 
@@ -60,7 +60,7 @@ def moneyline(backtest) -> PriceRecord | None:
     return PriceRecord(label="Moneyline: home wins",
                        seasons=(backtest.first_season, backtest.last_season),
                        games=backtest.games, log_loss=backtest.win_log_loss,
-                       reading=reading, measured="this build's own backtest")
+                       reading=reading, measured="this build's backtest")
 
 
 def published(backtest) -> list[PriceRecord]:

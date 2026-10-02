@@ -127,7 +127,9 @@ def test_worth_reads_in_points_per_game_or_rate_points():
     assert fmt.worth(_Matchup(-0.05, -1.75)) == "−1.8 pts/game"
     rate = _Matchup(0.072, None)
     rate.spec = type("S", (), {"kind": "pct"})()
-    assert fmt.worth(rate) == "+7.2 pct pts"
+    # A no-break space inside the unit: on a phone the cell wraps between the
+    # figure and "pct pts", never through it.
+    assert fmt.worth(rate) == "+7.2 pct pts"
     assert fmt.worth(_Matchup(None, None)) == "–"
 
 

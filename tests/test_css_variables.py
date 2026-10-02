@@ -70,7 +70,7 @@ def test_a_phone_drops_the_same_columns_the_template_marks():
     at 1280px none of these rules apply.
     """
     html = TEMPLATE.read_text(encoding="utf-8")
-    narrow = "".join(html.split("@media (max-width:760px)")[1:])
+    narrow = "".join(html.split("@media (max-width:900px)")[1:])
     for rule in ("th.win, td.win, td.raw { display:none; }",
                  "thead tr.groups { display:none; }",
                  ".narrow-cell { display:table-cell; }",

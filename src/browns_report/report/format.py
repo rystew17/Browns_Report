@@ -94,7 +94,9 @@ def worth(matchup: Any) -> str:
     if matchup.worth is not None:
         return f"{_signed(matchup.worth, 1)} pts/game"
     if matchup.spec.kind == "pct":
-        return f"{_signed(matchup.delta * 100, 1)} pct pts"
+        # A no-break space: the cell may wrap between the figure and its unit,
+        # never inside the unit itself.
+        return f"{_signed(matchup.delta * 100, 1)} pct\u00a0pts"
     return _signed(matchup.delta, 3)
 
 
