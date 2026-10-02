@@ -415,7 +415,11 @@ def build_bundle(
     # ESPN's statuses, from the snapshot rather than the live call, so a
     # rebuild reads what was known at its cutoff.
     espn_injuries_snap = snapshots.latest(snapshot_root, kind="espn_injuries",
-                                          key="game", season=season, as_of=cutoff)
+                                          key=game.game_id, season=season, as_of=cutoff)
+    if espn_injuries_snap is None:
+        # Snapshots taken before these were keyed by game all shared one key.
+        espn_injuries_snap = snapshots.latest(snapshot_root, kind="espn_injuries",
+                                              key="game", season=season, as_of=cutoff)
     espn_injuries = None if espn_injuries_snap is None else espn_injuries_snap.payload
 
     summary = None

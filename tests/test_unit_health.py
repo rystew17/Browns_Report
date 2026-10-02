@@ -69,6 +69,21 @@ def test_listed_takes_the_latest_snapshot_and_maps_units():
     assert set(rows["unit"]) == {"QB", "RB", "CB"}
 
 
+def test_a_chart_row_with_an_id_and_no_name_is_dropped():
+    """nflverse publishes depth-chart rows carrying an ESPN id and no name:
+    980 of 594,789 rows in 2026, across 22 clubs including Cleveland. NaN is
+    truthy, so such a row reached `match_key` and crashed a league-wide build
+    on `float.replace`. It is nobody, so it is not a row."""
+    import numpy as np
+
+    chart = _depth("2026-09-17T12:00:00Z", [("qb", "Starter QB", 1, ""),
+                                            ("te", "Nameless", 3, "")])
+    chart.loc[chart["player_name"] == "Nameless", "player_name"] = np.nan
+    rows = depth.listed(chart, team="CLE", as_of=CUTOFF)
+    assert list(rows["player"]) == ["Starter QB"]
+    assert injuries_mod.match_key(np.nan) == ""
+
+
 def test_movement_reads_promotions_arrivals_and_departures():
     moves = depth.changes_only(depth.movement(_history(), team="CLE", as_of=CUTOFF))
     changes = moves.set_index("player")["change"].to_dict()

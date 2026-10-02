@@ -23,10 +23,15 @@ def capture(
     *,
     game: GameContext,
     taken_at: datetime | None = None,
+    nfl_com: bool = True,
 ) -> list[str]:
     """Snapshot both club sites, NFL.com and both ESPN depth charts.
 
     Returns warnings for whatever could not be captured.
+
+    `nfl_com` is False for every game after the first of a slate: that page is
+    one league-wide table, so fetching it per game would ask for the same
+    document sixteen times and keep only the last.
     """
     taken = taken_at or datetime.now(timezone.utc)
     warnings: list[str] = []
@@ -43,23 +48,29 @@ def capture(
         except Exception as exc:  # noqa: BLE001 -- one source never costs the rest
             warnings.append(f"club site {club}: {type(exc).__name__}: {exc}")
 
-    try:
-        result = injury_reports.fetch_nfl_com(archiver)
-        html = result.text()
-        snapshots.save(
-            snapshot_root, kind="nfl_injuries", key="league", season=game.season,
-            payload={"week": injury_reports.nfl_com_week(html),
-                     "rows": injury_reports.parse_nfl_com(html)},
-            sources=[result], taken_at=taken)
-    except Exception as exc:  # noqa: BLE001
-        warnings.append(f"NFL.com injuries: {type(exc).__name__}: {exc}")
+    if nfl_com:
+        try:
+            result = injury_reports.fetch_nfl_com(archiver)
+            html = result.text()
+            snapshots.save(
+                snapshot_root, kind="nfl_injuries", key="league", season=game.season,
+                payload={"week": injury_reports.nfl_com_week(html),
+                         "rows": injury_reports.parse_nfl_com(html)},
+                sources=[result], taken_at=taken)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"NFL.com injuries: {type(exc).__name__}: {exc}")
 
     if game.espn_event_id:
         try:
             result = espn.game_summary(archiver, event_id=game.espn_event_id)
             rows = [{**row, "club": abbr_for(row.get("espn_team") or "")}
                     for row in espn.parse_summary_injuries(result.json())]
-            snapshots.save(snapshot_root, kind="espn_injuries", key="game",
+            # Keyed by the game, because these statuses cover one matchup and
+            # the slate report captures a whole week in one run. The single
+            # key this used to write ("game") meant each capture overwrote the
+            # last one's, so a fourteen-game slate would leave one snapshot
+            # and thirteen pages reading another game's injuries.
+            snapshots.save(snapshot_root, kind="espn_injuries", key=game.game_id,
                            season=game.season, payload=rows, sources=[result],
                            taken_at=taken)
         except Exception as exc:  # noqa: BLE001

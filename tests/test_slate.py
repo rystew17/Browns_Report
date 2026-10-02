@@ -178,3 +178,71 @@ def test_the_shared_fit_walks_the_features_once():
         engine.backtest_mod.run = real_run
 
     assert calls == {"features": 1, "backtest": 1}
+
+
+# ---------------------------------------------------------------------------
+# One player frame for the whole week
+# ---------------------------------------------------------------------------
+
+
+def test_a_slate_player_frame_holds_what_each_game_alone_would():
+    """The player model fits itself on every call, so a slate builds one frame
+    with every game's candidates in it. Each player's features and projection
+    have to be what projecting his game alone gives: the rolling means read
+    only rows before his own game either way."""
+    from tests.test_player_projections import ROLES, _league
+    from browns_report.projections import players
+
+    rows, context = _league()
+    games = [
+        {"game_id": "2018_01_T01_T00", "season": 2018, "week": 1,
+         "home_team": "T00", "away_team": "T01"},
+        {"game_id": "2018_01_T03_T02", "season": 2018, "week": 1,
+         "home_team": "T02", "away_team": "T03"},
+    ]
+    context = pd.concat([context, pd.DataFrame(
+        [{"game_id": g["game_id"], "home_team": g["home_team"],
+          "projected_margin": 3.0, "projected_total": 45.0} for g in games])])
+    chosen = [players.Candidate(f"{club}-{i}", f"{club}-{i}", club, position,
+                                game_id=game["game_id"])
+              for game in games for club in (game["home_team"], game["away_team"])
+              for i, (position, _) in enumerate(ROLES)]
+
+    together = players.feature_frame(rows, context, targets=games, candidates=chosen)
+    slate_rows = together[together["target"]].set_index("gsis_id")
+    assert len(slate_rows) == len(chosen)
+
+    feature_columns = [c for c in together.columns
+                       if together[c].dtype.kind == "f" and c != "offense_pct"]
+    for game in games:
+        alone = players.feature_frame(
+            rows, context, target=game,
+            candidates=[c for c in chosen if c.game_id == game["game_id"]])
+        solo = alone[alone["target"]].set_index("gsis_id")
+        pd.testing.assert_frame_equal(
+            slate_rows.loc[solo.index, feature_columns].sort_index(),
+            solo[feature_columns].sort_index())
+
+    # and the projections come out the same, player for player
+    slate_projected = {p.gsis_id: p for p in players.project(together)}
+    one_game = players.feature_frame(
+        rows, context, target=games[0],
+        candidates=[c for c in chosen if c.game_id == games[0]["game_id"]])
+    for projected in players.project(one_game):
+        shared = slate_projected[projected.gsis_id]
+        for key, market in projected.markets.items():
+            assert shared.markets[key].median == pytest.approx(market.median, rel=1e-9)
+        if projected.touchdown is not None:
+            assert shared.touchdown == pytest.approx(projected.touchdown, rel=1e-9)
+
+
+def test_a_candidate_in_a_slate_has_to_name_its_game():
+    """Two games in one frame and a nameless candidate: his opponent would be
+    whichever game happened to be first, which is a silently wrong projection."""
+    from browns_report.projections import players
+
+    games = [{"game_id": "a", "season": 2026, "week": 1, "home_team": "T0", "away_team": "T1"},
+             {"game_id": "b", "season": 2026, "week": 1, "home_team": "T2", "away_team": "T3"}]
+    with pytest.raises(ValueError, match="does not name which game"):
+        players.feature_frame(pd.DataFrame(), pd.DataFrame(), targets=games,
+                              candidates=[players.Candidate("p", "Player", "T0", "WR")])

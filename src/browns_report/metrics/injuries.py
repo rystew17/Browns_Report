@@ -58,8 +58,14 @@ def match_key(name: str) -> str:
     Player", ESPN "AJ Player", a roster "A.J. Player Jr." So punctuation,
     spacing, case and generational suffixes all come out, and what is left is
     letters and digits.
+
+    A source can also name nobody: a depth-chart row carrying an id and a NaN
+    where the name goes passed `name or ""`, because NaN is truthy, and then
+    raised on `.replace`. A nameless player has no key.
     """
-    words = [w for w in (name or "").replace(".", " ").replace("'", "").split()]
+    if not isinstance(name, str):
+        return ""
+    words = [w for w in name.replace(".", " ").replace("'", "").split()]
     kept = [w for w in words if w.strip(".").lower() not in _SUFFIXES]
     return "".join(ch for ch in "".join(kept) if ch.isalnum()).lower()
 

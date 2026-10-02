@@ -46,6 +46,13 @@ def listed(depth_history: pd.DataFrame, *, team: str, as_of: datetime) -> pd.Dat
         "espn_id": snapshot["espn_id"],
     })
     out["unit"] = [unit_for_slot(slot) for slot in out["slot"]]
+    # nflverse publishes chart rows with an ESPN id and no name: 980 of
+    # 594,789 rows in 2026, across 22 clubs, Cleveland among them. Such a row
+    # cannot be shown, matched to an injury report or given a card, and its
+    # name is a float, so every later `match_key(name)` raises. Dropped here,
+    # where the chart becomes rows, rather than guarded at each reader.
+    named = out["player"].map(lambda value: isinstance(value, str) and value.strip() != "")
+    out = out[named]
     return out.sort_values(["unit", "slot", "rank"]).reset_index(drop=True)
 
 

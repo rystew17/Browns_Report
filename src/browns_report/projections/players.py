@@ -257,36 +257,72 @@ def _last(frame: pd.DataFrame, by: str, column: str) -> pd.Series:
 
 @dataclass(frozen=True)
 class Candidate:
-    """A player to project in the target game."""
+    """A player to project, and the game he is projected in.
+
+    `game_id` may be blank when only one game is being projected, which is how
+    the single-game build names its candidates.
+    """
     gsis_id: str
     player: str
     team: str
     position: str
     status: str | None = None
+    game_id: str = ""
+
+
+def _planned(target: dict | None, targets, candidates) -> list[tuple[dict, list[Candidate]]]:
+    """Each target game paired with its candidates, for one game or a slate.
+
+    A candidate names its game through `game_id`; with a single target it may
+    leave it blank, which is how the Browns build still calls this.
+    """
+    games = [dict(g) for g in (list(targets) or ([target] if target is not None else []))]
+    if not games or not candidates:
+        return []
+    by_game: dict[str, list[Candidate]] = {}
+    for candidate in candidates:
+        key = candidate.game_id
+        if not key:
+            if len(games) > 1:
+                raise ValueError(f"{candidate.player} does not name which game to project")
+            key = games[0]["game_id"]
+        by_game.setdefault(key, []).append(candidate)
+    unknown = set(by_game) - {g["game_id"] for g in games}
+    if unknown:
+        raise ValueError(f"candidates name games that are not targets: {sorted(unknown)}")
+    return [(g, by_game[g["game_id"]]) for g in games if g["game_id"] in by_game]
 
 
 def feature_frame(rows: pd.DataFrame, context: pd.DataFrame, *,
                   target: dict | None = None,
+                  targets: list[dict] = (),
                   candidates: list[Candidate] = ()) -> pd.DataFrame:
-    """Every modelling feature, for history and (optionally) the target game.
+    """Every modelling feature, for history and (optionally) games to project.
 
     `context` holds each game's projected margin and total from the game
-    model, held out for history. `target` names the game to project
-    (game_id, season, week, home_team, away_team); its candidates are appended
-    as rows with no result, so they take their features by exactly the same
-    shifted means as every training row.
+    model, held out for history. `target` names one game to project
+    (game_id, season, week, home_team, away_team), or `targets` names several
+    for a slate; their candidates are appended as rows with no result, so they
+    take their features by exactly the same shifted means as every training
+    row.
+
+    A slate passes every game of the week at once. The rolling means are
+    computed over the whole frame in one pass, and each target row still reads
+    only rows before its own game, so a player's features are the same whether
+    his game arrived alone or beside thirteen others.
     """
+    plan = _planned(target, targets, candidates)
     frame = rows.copy()
     frame["target"] = False
-    if target is not None and candidates:
+    if plan:
         extra = pd.DataFrame([{
-            "game_id": target["game_id"], "season": target["season"], "week": target["week"],
+            "game_id": game["game_id"], "season": game["season"], "week": game["week"],
             "team": c.team,
-            "opponent": target["away_team"] if c.team == target["home_team"] else target["home_team"],
+            "opponent": game["away_team"] if c.team == game["home_team"] else game["home_team"],
             "gsis_id": c.gsis_id, "player": c.player, "position": c.position,
             "position_group": POSITION_GROUP.get(c.position, c.position),
             "offense_pct": np.nan, "target": True,
-        } for c in candidates])
+        } for game, chosen in plan for c in chosen])
         for column in STATS:
             extra[column] = np.nan
         frame = pd.concat([frame, extra], ignore_index=True)
@@ -294,22 +330,26 @@ def feature_frame(rows: pd.DataFrame, context: pd.DataFrame, *,
     frame = frame.sort_values(["gsis_id", "order"], kind="mergesort").reset_index(drop=True)
 
     # Team volume and opponent allowances come from finished rows only, with
-    # one empty row per club in the target game so its figures are prior means.
+    # one empty row per club in a target game so its figures are prior means.
     done = frame[~frame["target"]]
     team_games = (done.groupby(["game_id", "team", "order"], sort=False)
                   .agg(team_targets=("targets", "sum"), team_carries=("carries", "sum"))
                   .reset_index())
     allowed = (done.groupby(["game_id", "opponent", "position_group", "order"], sort=False)
                [list(ALLOWED.values())].sum().reset_index())
-    if target is not None and candidates:
-        clubs = [target["home_team"], target["away_team"]]
-        order = int(target["season"]) * 100 + int(target["week"])
-        team_games = pd.concat([team_games, pd.DataFrame(
-            {"game_id": target["game_id"], "team": clubs, "order": order})], ignore_index=True)
+    if plan:
         groups = sorted(set(frame["position_group"].dropna()))
-        allowed = pd.concat([allowed, pd.DataFrame(
-            [{"game_id": target["game_id"], "opponent": club, "position_group": group,
-              "order": order} for club in clubs for group in groups])], ignore_index=True)
+        pads, allowed_pads = [], []
+        for game, _ in plan:
+            clubs = [game["home_team"], game["away_team"]]
+            order = int(game["season"]) * 100 + int(game["week"])
+            pads.append(pd.DataFrame({"game_id": game["game_id"], "team": clubs,
+                                      "order": order}))
+            allowed_pads += [{"game_id": game["game_id"], "opponent": club,
+                              "position_group": group, "order": order}
+                             for club in clubs for group in groups]
+        team_games = pd.concat([team_games, *pads], ignore_index=True)
+        allowed = pd.concat([allowed, pd.DataFrame(allowed_pads)], ignore_index=True)
 
     team_games = team_games.sort_values(["team", "order"], kind="mergesort").reset_index(drop=True)
     for column in ("team_targets", "team_carries"):
