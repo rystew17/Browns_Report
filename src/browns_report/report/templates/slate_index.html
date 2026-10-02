@@ -35,33 +35,43 @@
       <th class="l">Kickoff</th>
       <th class="n sep lead">{{ head_label('Model margin') }}</th>
       <th class="n">{{ head_label('Market line') }}</th>
-      <th class="n sep">{{ head_label('Model total') }}</th>
-      <th class="n">{{ head_label('Market total') }}</th>
+      {# Eight columns run to 512px and a phone leaves 342. The two totals and
+         the disagreement are the ones a reader can do without there: the
+         model's number and the market's are the point, and the disagreement
+         is the two of them subtracted. #}
+      <th class="n sep phone-drop">{{ head_label('Model total') }}</th>
+      <th class="n phone-drop">{{ head_label('Market total') }}</th>
       <th class="n sep lead">{{ head_label('Home win') }}</th>
-      <th class="l sep">{{ head_label('Disagreement') }}</th>
+      <th class="l sep phone-drop">{{ head_label('Disagreement') }}</th>
     </tr>
   </thead>
   <tbody>
     {% for row in rows %}
     <tr>
-      <td class="l metric">{% if row.href %}<a href="{{ row.href }}">{{ row.away }} at {{ row.home }}</a>{% else %}{{ row.away }} at {{ row.home }}{% endif %}<small class="sublabel">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small></td>
+      <td class="l metric">{% if row.href %}<a href="{{ row.href }}">{{ row.away }} at {{ row.home }}</a>{% else %}{{ row.away }} at {{ row.home }}{% endif %}
+        <small class="sublabel">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small>
+        {# A game already played says so here rather than in a column about
+           model and market, which it has neither of. #}
+        {% if not row.projected %}<small class="sublabel">{{ row.note }}</small>{% endif %}</td>
       <td class="l">{{ kickoff_et(row.kickoff) }}</td>
       {% if row.projected %}
       <td class="n sep lead">{{ row.model_favorite }} {{ '%.1f'|format(row.model_margin|abs) }}</td>
       <td class="n">{% if row.market_margin is not none %}{{ row.market_favorite }} {{ '%.1f'|format(row.market_margin|abs) }}{% else %}–{% endif %}</td>
-      <td class="n sep">{{ '%.0f'|format(row.model_total) }}</td>
-      <td class="n">{{ '%g'|format(row.market_total) if row.market_total is not none else '–' }}</td>
+      <td class="n sep phone-drop">{{ '%.0f'|format(row.model_total) }}</td>
+      <td class="n phone-drop">{{ '%g'|format(row.market_total) if row.market_total is not none else '–' }}</td>
       <td class="n sep lead">{{ fmtv(row.win_probability, 'pct') }}</td>
-      <td class="l sep">{% if row.gap is not none %}{{ '%.1f'|format(row.gap|abs) }} points{% if row.model_side %} toward {{ row.model_side }}{% endif %}{% else %}–{% endif %}</td>
+      <td class="l sep phone-drop">{% if row.gap is not none %}{{ '%.1f'|format(row.gap|abs) }} points{% if row.model_side %} toward {{ row.model_side }}{% endif %}{% else %}–{% endif %}</td>
       {% else %}
-      <td class="n sep lead">–</td><td class="n">–</td><td class="n sep">–</td><td class="n">–</td>
-      <td class="n sep lead">–</td><td class="l sep">{{ row.note }}</td>
+      <td class="n sep lead">–</td><td class="n">–</td>
+      <td class="n sep phone-drop">–</td><td class="n phone-drop">–</td>
+      <td class="n sep lead">–</td><td class="l sep phone-drop">–</td>
       {% endif %}
     </tr>
     {% endfor %}
   </tbody>
 </table>
 </div>
+<p class="phone-only">The projected and posted totals, and the size of the disagreement, show on a wider screen.</p>
 <p class="sub">A gap between the model and the line is a disagreement, not an edge: bucketed by its size, the result landed on the model's side 47% to 54% of the time held out, and never past the 52.4% a standard price needs. Each page carries that record.</p>
 
 {% if build.skipped %}

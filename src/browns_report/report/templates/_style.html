@@ -103,7 +103,7 @@
      report was read sideways. Every figure still has a home: the weighted
      column is the one the ranks and the writing use, and the seasons behind
      it, the league average and the expected figure are a wider screen's. */
-  .narrow-only, .narrow-only-inline, .narrow-cell { display:none; }
+  .narrow-only, .narrow-only-inline, .narrow-cell, .phone-only { display:none; }
   @media (max-width:900px) {
     th.win, td.win, td.raw { display:none; }
     /* A label that cannot wrap sets the whole table: "Special teams over
@@ -299,6 +299,14 @@
     details.sec > .body { padding:var(--sp-3) var(--sp-2) var(--sp-3); }
   }
   @media (max-width:480px) {
+    /* A column a phone has no room for, hidden with its header. The wider
+       breakpoint's `win`/`raw` pair is too blunt here: the slate's index fits
+       whole on a tablet and only runs over on a phone. */
+    th.phone-drop, td.phone-drop { display:none; }
+    /* Its note belongs to the same breakpoint: `.narrow-only` starts at
+       900px, where these columns are still on the page. */
+    .phone-only { display:block; margin:var(--sp-1) 0 var(--sp-3); font-size:.76rem;
+      color:var(--faint); }
     /* On a phone the section's own side padding decides whether a table fits:
        the held-out record runs to 334px where the padded body leaves 324. The
        card's border already marks the edge, so the tables take the full width
