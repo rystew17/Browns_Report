@@ -416,8 +416,13 @@ def build_bundle(
     # rebuild reads what was known at its cutoff.
     espn_injuries_snap = snapshots.latest(snapshot_root, kind="espn_injuries",
                                           key=game.game_id, season=season, as_of=cutoff)
-    if espn_injuries_snap is None:
-        # Snapshots taken before these were keyed by game all shared one key.
+    if espn_injuries_snap is None and TEAM_ABBR in teams:
+        # Snapshots taken before these were keyed by game all shared the key
+        # "game", and every one of them was taken for a Cleveland game. Only a
+        # Cleveland game may read them: without that condition a slate page
+        # for two other clubs falls back to Cleveland's old statuses, which
+        # contribute nothing to it and put a source in its audit that it never
+        # really used.
         espn_injuries_snap = snapshots.latest(snapshot_root, kind="espn_injuries",
                                               key="game", season=season, as_of=cutoff)
     espn_injuries = None if espn_injuries_snap is None else espn_injuries_snap.payload
