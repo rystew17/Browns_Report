@@ -1224,3 +1224,93 @@ more games, not more variants, and check the serving value first: training reads
 a finished week's injury file, while a Friday build reads it before the inactive
 list exists. 75% of games since 2013 have somebody ruled out, averaging 0.95 of a
 team's snap share.
+
+## The slate report (2026-10-02)
+
+Every game of a week, one condensed page each, built inside this repo from the
+same engines as the preview. The owner's brief: one page per game, the whole
+projection read-out, book spread, moneyline and total with no verdicts, player
+estimates as medians rather than priced props, sections that collapse, and no
+new data work. The handoff doc it was built from:
+https://claude.ai/code/artifact/f991e206-15e1-4c5b-968f-452fdd979474
+
+Run it:
+
+```
+browns-report slate [--as-of 2026-10-04T12:00-04:00] [--game-id ...] [--no-live]
+```
+
+Output is `out/slate/{season}-wk{week}/`: `index.html` plus one
+`{away}-at-{home}.html` per game.
+
+### The split that makes it affordable
+
+A projection, a bundle and a metrics pass each divide into a league-wide half
+that every game of a week shares and a per-game half that does not. All three
+were split, each with the single-game path left working and a test pinning
+parity:
+
+* `engine.fit` / `engine.project_one` -- one feature walk and one backtest for
+  the week; `project_one` still refits the spread and total at each game's own
+  index, so a slate figure equals projecting that game alone to 1e-12. The fit
+  is cut at the earliest game of the week, which is why a Thursday result
+  stays out of Sunday's record.
+* `preview.load_league` -- the corpus reads, with the cutoff carried on them;
+  a bundle refuses a shared read taken at a different moment. Three bundles:
+  3.6s alone, 1.3s shared, identical fingerprints.
+* `team_report.build_league` -- classified plays, windows, opponent adjustment
+  and every league-wide player table. Two games: 30.4s alone, 15.3s shared,
+  zero differences.
+* `players.feature_frame(targets=[...])` -- one frame carries every game's
+  candidates and the player models fit once for the week. A `Candidate` now
+  names its `game_id`, and a nameless one in a multi-game frame is an error,
+  not a guess at which game he is in.
+
+**Week 4 of 2026: 15 games built and rendered in 92 seconds.** A naive loop
+would have refit the player models fifteen times for the same answer.
+
+### What the pages hold
+
+Nine `<details>` sections, so they fold without JavaScript and `#s-proj` opens
+a page at its projection: the game (records, the story, the strip), the
+projection (model and market, drivers, starters, key numbers, intervals), the
+posted lines, unit matchups, team stats, who is out, player estimates, the
+held-out record, and the audit. The preview keeps what the slate leaves out:
+pass grids, run lanes, special-teams phases, trend series, the appendix.
+
+**The lines are stated, never judged.** Price, break-even, the book's belief
+with the margin removed, our number. A favorite's cover probability is read
+from the favorite's side: reading the home side for an away favorite prints a
+number that is confidently backwards, which a test now pins.
+
+### Shared stylesheet
+
+The CSS moved to `templates/_style.html`, included by `report.html` and both
+slate templates, so one mobile contract serves both reports. The narrow rules
+that were keyed to the preview's tab ids (`#pproj`, `#pbet`, `#pplayers`) now
+also answer to `table.tight`, which slate tables carry. Measured in the
+browser pane at 375px: 15 tables on a slate page, none scrolling, no page
+overflow; the rebuilt preview still has zero of 85 scrolling.
+
+### Bugs the league-wide pass found, all of them latent in the preview
+
+* **ESPN injury snapshots were all keyed "game"**, so capturing a second game
+  overwrote the first. Keyed by game id now; the old key is read as a fallback
+  **only for a Cleveland game**, because every snapshot under it was taken for
+  one, and an unconditional fallback put a source in another club's audit that
+  the page never used.
+* **nflverse depth charts carry rows with an ESPN id and no name**: 980 of
+  594,789 in 2026, across 22 clubs including Cleveland. NaN is truthy, so the
+  row passed `name or ""` and crashed `match_key` on `float.replace`.
+  `depth.listed` drops them; `match_key` answers "" for a nameless player.
+* The audit table rendered **blank cells**, because the template read keys the
+  view does not publish and Jinja renders a missing key as nothing.
+* Each page listed a **different set of corpus files**, because provenance was
+  taken per page from a corpus that accumulates. A build takes it once.
+* The record section repeated the projection note's closing sentences.
+
+### Still to do
+
+Stage 5 of the handoff's build order: the Sunday and Thursday slots in
+`app/schedule.py`, the app's own link to the slate index, share links and run
+logs. The build and the pages are done and committed; nothing is deployed.
