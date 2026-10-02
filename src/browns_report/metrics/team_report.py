@@ -120,7 +120,39 @@ def _records(games: pd.DataFrame, season: int) -> dict[str, results.Record]:
     return {team_: results.record(group) for team_, group in rows.groupby("team", sort=True)}
 
 
-def build(bundle) -> TeamReportData:
+@dataclass
+class League:
+    """The half of a report that is the same for every game of a week.
+
+    Classifying plays, the windows, the opponent adjustment and every
+    league-wide player table read the whole league and the same cutoff, so a
+    slate computes them once and each game's `build` reads them. For one game
+    on its own `build` computes them itself, so nothing upstream changes.
+    """
+
+    seasons: tuple[int, int]
+    plays: pd.DataFrame = field(repr=False)
+    drive_rows: pd.DataFrame = field(repr=False)
+    windows: dict[str, profile.WindowProfile] = field(default_factory=dict, repr=False)
+    team_games: pd.DataFrame | None = field(default=None, repr=False)
+    records: dict[str, results.Record] = field(default_factory=dict, repr=False)
+    prior_records: dict[str, results.Record] = field(default_factory=dict, repr=False)
+    adjusted: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
+    schedule_strength: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
+    # (label, side) -> every club's game totals, for the trend series
+    game_totals: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict, repr=False)
+    # Player tables measured across the league, which is what makes a
+    # percentile or a rank mean anything; a club's rows are a slice of them.
+    player_rates: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict, repr=False)
+    player_pct: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict, repr=False)
+    player_rank: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict, repr=False)
+    published: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
+    player_count_rank: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
+    player_ngs: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict, repr=False)
+
+
+def build_league(bundle) -> League:
+    """Everything a week's games share, from one bundle's league-wide frames."""
     current_season, prior_season = bundle.seasons[1], bundle.seasons[0]
     plays = prepare(bundle.pbp)
     drive_rows = drives_mod.drive_table(plays)
@@ -140,23 +172,81 @@ def build(bundle) -> TeamReportData:
     games = results.team_games(finished)
     adjusted: dict[str, pd.DataFrame] = {}
     strength: dict[str, pd.DataFrame] = {}
+    totals: dict[tuple[str, str], pd.DataFrame] = {}
     for label, season in (("season", current_season), ("prior", prior_season)):
         season_plays = plays[plays["season"] == season]
         for unit, mask in ADJUSTED_UNITS.items():
             adjusted[f"{label}:{unit}"] = adjusted_mod.adjusted_epa(season_plays, mask=mask)
         strength[label] = adjusted_mod.strength_of_schedule(
             games[games["season"] == season], adjusted[f"{label}:all"])
+        for side in team.SIDES:
+            totals[(label, side)] = team.game_totals(season_plays, side)
+
+    league = League(
+        seasons=bundle.seasons, plays=plays, drive_rows=drive_rows, windows=windows,
+        team_games=games, records=_records(games, current_season),
+        prior_records=_records(games, prior_season),
+        adjusted=adjusted, schedule_strength=strength, game_totals=totals,
+    )
+
+    # Rates are computed league-wide so a player can be ranked against his
+    # position; a club's rows are taken from these.
+    for role in players_mod.ROLE_ID:
+        role_totals = players_mod.game_totals(plays, role)
+        for label in ("season", "prior"):
+            league_ids = [gid for ids in windows[label].games.values() for gid in ids]
+            summed = players_mod.sum_games(role_totals, league_ids)
+            rates = players_mod.rates(summed, role)
+            if role == "receiving" and not rates.empty:
+                rates = players_mod.shares(rates)
+            league.player_pct[(role, label)] = players_mod.percentiles(
+                rates, list(players_mod.RATES[role]), role)
+            # Ranks against position peers who cleared the workload, so a
+            # figure prints as "3rd of 41" instead of floating free.
+            if not rates.empty:
+                rates = rates.copy()
+                rates["unit"] = role
+                league.player_rank[(role, label)] = players_mod.rank_within_position(
+                    rates, list(players_mod.RATES[role]),
+                    eligible=players_mod.qualified(rates, role))
+            league.player_rates[(role, label)] = rates
+
+    for label, season in (("season", current_season), ("prior", prior_season)):
+        # League-wide published totals first: a tackle count only means
+        # something against everyone else at the position.
+        league_ids = [gid for ids in windows[label].games.values() for gid in ids]
+        league_published = players_mod.published_totals(
+            bundle.player_week, league_ids, PUBLISHED_COLUMNS)
+        if not league_published.empty:
+            league_published = league_published.copy()
+            league_published["tackles"] = (
+                league_published.get("def_tackles_solo", 0)
+                + league_published.get("def_tackles_with_assist", 0))
+            league_published["unit"] = [units_map.unit_for_position(p)
+                                        for p in league_published["position"]]
+            league.player_count_rank[label] = players_mod.rank_within_position(
+                league_published, RANKED_COUNTS)
+        league.published[label] = league_published
+        for kind in ("passing", "rushing", "receiving"):
+            league.player_ngs[(kind, label)] = players_mod.next_gen(
+                bundle.ngs[kind], season=season)
+    return league
+
+
+def build(bundle, *, league: League | None = None) -> TeamReportData:
+    """One game's report data. `league` is the shared half, computed if absent."""
+    current_season, prior_season = bundle.seasons[1], bundle.seasons[0]
+    league = league or build_league(bundle)
+    plays, windows = league.plays, league.windows
 
     data = TeamReportData(
         teams=bundle.teams, seasons=bundle.seasons, windows=windows,
-        records=_records(games, current_season),
-        prior_records=_records(games, prior_season),
-        adjusted=adjusted, schedule_strength=strength,
+        records=league.records, prior_records=league.prior_records,
+        adjusted=league.adjusted, schedule_strength=league.schedule_strength,
     )
 
     for label, season in (("season", current_season), ("prior", prior_season)):
-        season_plays = plays[plays["season"] == season]
-        totals = {side: team.game_totals(season_plays, side) for side in team.SIDES}
+        totals = {side: league.game_totals[(label, side)] for side in team.SIDES}
         for club in bundle.teams:
             ids = windows[label].games.get(club, [])
             for side in team.SIDES:
@@ -208,45 +298,21 @@ def build(bundle) -> TeamReportData:
         data.cards[club] = select_cards.select(shares, listed_rows, data.injuries[club])
 
     # -- supporting players --------------------------------------------------
-    # Rates are computed league-wide so a player can be ranked against his
-    # position, then the two clubs' rows are taken from that.
+    # The league tables are measured once (see `build_league`); a club's rows
+    # are a slice of them, which is what makes a percentile comparable.
+    data.player_pct.update(league.player_pct)
+    data.player_rank.update(league.player_rank)
+    data.player_count_rank.update(league.player_count_rank)
+    data.player_ngs.update(league.player_ngs)
     for role in players_mod.ROLE_ID:
-        totals = players_mod.game_totals(plays, role)
         for label in ("season", "prior"):
-            league_ids = [gid for ids in windows[label].games.values() for gid in ids]
-            summed = players_mod.sum_games(totals, league_ids)
-            rates = players_mod.rates(summed, role)
-            if role == "receiving" and not rates.empty:
-                rates = players_mod.shares(rates)
-            data.player_pct[(role, label)] = players_mod.percentiles(
-                rates, list(players_mod.RATES[role]), role)
-            # Ranks against position peers who cleared the workload, so a
-            # figure prints as "3rd of 41" instead of floating free.
-            if not rates.empty:
-                rates = rates.copy()
-                rates["unit"] = role
-                data.player_rank[(role, label)] = players_mod.rank_within_position(
-                    rates, list(players_mod.RATES[role]),
-                    eligible=players_mod.qualified(rates, role))
+            rates = league.player_rates[(role, label)]
             for club in bundle.teams:
                 club_rows = rates[rates["team"] == club] if not rates.empty else rates
                 data.player_rates[(club, role, label)] = club_rows
 
-    for label, season in (("season", current_season), ("prior", prior_season)):
-        # League-wide published totals first: a tackle count only means
-        # something against everyone else at the position.
-        league_ids = [gid for ids in windows[label].games.values() for gid in ids]
-        league_published = players_mod.published_totals(
-            bundle.player_week, league_ids, PUBLISHED_COLUMNS)
-        if not league_published.empty:
-            league_published = league_published.copy()
-            league_published["tackles"] = (
-                league_published.get("def_tackles_solo", 0)
-                + league_published.get("def_tackles_with_assist", 0))
-            league_published["unit"] = [units_map.unit_for_position(p)
-                                        for p in league_published["position"]]
-            data.player_count_rank[label] = players_mod.rank_within_position(
-                league_published, RANKED_COUNTS)
+    for label in ("season", "prior"):
+        league_published = league.published[label]
         for club in bundle.teams:
             ids = windows[label].games.get(club, [])
             published = (league_published[league_published["team"] == club]
@@ -256,7 +322,4 @@ def build(bundle) -> TeamReportData:
                 data.player_pfr[(club, kind, label)] = players_mod.pfr_advanced(
                     frame[frame["team"] == club] if "team" in frame.columns else frame,
                     ids, bundle.players)
-        for kind in ("passing", "rushing", "receiving"):
-            data.player_ngs[(kind, label)] = players_mod.next_gen(
-                bundle.ngs[kind], season=season)
     return data

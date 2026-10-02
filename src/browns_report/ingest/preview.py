@@ -225,44 +225,56 @@ def _filter_season_type(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-def build_bundle(
-    settings: Settings,
+@dataclass
+class LeagueFrames:
+    """The corpus reads that do not depend on which game is being built.
+
+    Two seasons of play-by-play, snap counts, the weekly files, the published
+    player tables and the measured designation rates are the same for every
+    game of a week, and reading them again per game is most of a bundle's
+    cost. A slate reads them once with one cutoff and hands them to each
+    bundle; a single-game build reads its own, as it always has.
+
+    The frames here are league-wide. `build_bundle` still filters the depth
+    chart, the injury file and the roster to the game's two clubs, so a
+    bundle, its fingerprint and everything downstream are unchanged.
+    """
+
+    season: int
+    prior: int
+    cutoff: datetime
+    schedule_all: pd.DataFrame
+    schedule: pd.DataFrame
+    finished: pd.DataFrame
+    pbp: pd.DataFrame
+    snaps: pd.DataFrame
+    team_week: pd.DataFrame
+    player_week: pd.DataFrame
+    depth_history: pd.DataFrame
+    base_rates: pd.DataFrame
+    injuries: pd.DataFrame
+    rosters: pd.DataFrame
+    players: pd.DataFrame
+    ngs: dict[str, pd.DataFrame]
+    pfr: dict[str, pd.DataFrame]
+    ftn: pd.DataFrame
+    participation: pd.DataFrame
+    warnings: list[str] = field(default_factory=list)
+
+
+def load_league(
+    corpus: Corpus,
     *,
-    on: date | None = None,
-    game_id: str | None = None,
-    as_of: datetime | None = None,
-    live: bool | None = None,
-    team: str = TEAM_ABBR,
-    corpus: Corpus | None = None,
-) -> ReportBundle:
-    built_at = datetime.now(timezone.utc)
-    corpus = corpus or Corpus(settings.data_dir / "corpus")
-    archiver = Archiver(settings.raw_archive_dir)
-    snapshot_root = settings.data_dir / "snapshots"
-
-    schedule_all = boundaries.with_kickoffs(corpus.read("schedules"))
-    if game_id:
-        game = game_by_id(schedule_all, game_id, team=team)
-    else:
-        game = find_game(schedule_all, team=team, on=on or built_at.date())
-
-    kickoff = game.kickoff_utc or built_at
-    if live is None:
-        live = as_of is None and built_at < kickoff
-    season, prior = game.season, game.season - 1
+    season: int,
+    cutoff: datetime,
+    schedule_all: pd.DataFrame | None = None,
+) -> LeagueFrames:
+    """Read everything a week's bundles share, as of one cutoff."""
+    prior = season - 1
     seasons = [prior, season]
-    teams = {game.home, game.away}
     warnings: list[str] = []
-
-    if live:
-        warnings += capture(snapshot_root, archiver, game=game)
-        # The cutoff is taken after capturing, not before: a cutoff stamped at
-        # the start of the build falls seconds before the snapshots it just
-        # took, and the bundle then silently ignores its own captures.
-        built_at = datetime.now(timezone.utc)
-    # Never later than the build itself: a cutoff in the future would let the
-    # final-score buffer pass for a game that is still being played.
-    cutoff = min(as_of or built_at, built_at, kickoff)
+    schedule_all = (boundaries.with_kickoffs(corpus.read("schedules"))
+                    if schedule_all is None else schedule_all)
 
     schedule = boundaries.competitive_games(
         schedule_all[schedule_all["season"].isin(seasons)])
@@ -278,22 +290,12 @@ def build_bundle(
     snaps = boundaries.competitive_snaps(corpus.read("snap_counts", seasons), finished_ids)
     team_week = _filter_season_type(corpus.read("team_stats_week", seasons))
     player_week = _filter_season_type(corpus.read("player_stats_week", seasons))
-
     depth_history = corpus.read("depth_charts", season)
-    depth_history = depth_history[depth_history["team"].isin(teams)].copy()
-    depth = boundaries.snapshot_at(depth_history, as_of=cutoff)
     # How often a designation actually means a player plays, measured from the
     # seasons before this one.
     base_rates = injury_base_rates.table_from_corpus(corpus, season=season)
-
     injuries = corpus.read("injuries", season)
-    injuries = injuries[(injuries["week"] == game.week) & injuries["team"].isin(teams)].copy()
-
     rosters = corpus.read("rosters_weekly", season)
-    rosters = rosters[rosters["team"].isin(teams) & (rosters["week"] <= game.week)]
-    if not rosters.empty:
-        rosters = rosters[rosters["week"] == rosters["week"].max()].copy()
-
     players = corpus.read("players", columns=PLAYER_COLUMNS)
 
     ngs = {}
@@ -310,6 +312,82 @@ def build_bundle(
     if "nflverse_game_id" in ftn.columns:
         ftn = ftn[ftn["nflverse_game_id"].isin(finished_ids)].copy()
     participation = corpus.read("participation", prior)
+
+    return LeagueFrames(
+        season=season, prior=prior, cutoff=cutoff, schedule_all=schedule_all,
+        schedule=schedule, finished=finished, pbp=pbp, snaps=snaps,
+        team_week=team_week, player_week=player_week, depth_history=depth_history,
+        base_rates=base_rates, injuries=injuries, rosters=rosters, players=players,
+        ngs=ngs, pfr=pfr, ftn=ftn, participation=participation, warnings=warnings)
+
+
+def build_bundle(
+    settings: Settings,
+    *,
+    on: date | None = None,
+    game_id: str | None = None,
+    as_of: datetime | None = None,
+    live: bool | None = None,
+    team: str = TEAM_ABBR,
+    corpus: Corpus | None = None,
+    league: LeagueFrames | None = None,
+) -> ReportBundle:
+    built_at = datetime.now(timezone.utc)
+    corpus = corpus or Corpus(settings.data_dir / "corpus")
+    archiver = Archiver(settings.raw_archive_dir)
+    snapshot_root = settings.data_dir / "snapshots"
+
+    schedule_all = (league.schedule_all if league is not None
+                    else boundaries.with_kickoffs(corpus.read("schedules")))
+    if game_id:
+        game = game_by_id(schedule_all, game_id, team=team)
+    else:
+        game = find_game(schedule_all, team=team, on=on or built_at.date())
+
+    kickoff = game.kickoff_utc or built_at
+    if live is None:
+        live = as_of is None and built_at < kickoff
+    season, prior = game.season, game.season - 1
+    teams = {game.home, game.away}
+    warnings: list[str] = []
+
+    if live:
+        warnings += capture(snapshot_root, archiver, game=game)
+        # The cutoff is taken after capturing, not before: a cutoff stamped at
+        # the start of the build falls seconds before the snapshots it just
+        # took, and the bundle then silently ignores its own captures.
+        built_at = datetime.now(timezone.utc)
+    # Never later than the build itself: a cutoff in the future would let the
+    # final-score buffer pass for a game that is still being played.
+    cutoff = min(as_of or built_at, built_at, kickoff)
+
+    if league is None:
+        league = load_league(corpus, season=season, cutoff=cutoff,
+                             schedule_all=schedule_all)
+    elif league.cutoff != cutoff:
+        # A shared read is only shared if every bundle reading it obeys the
+        # same boundary. Silently mixing two cutoffs would put a result in one
+        # game's history and withhold it from another's.
+        raise ValueError(f"shared frames were read as of {league.cutoff}, "
+                         f"this bundle's cutoff is {cutoff}")
+    warnings += league.warnings
+
+    schedule, finished = league.schedule, league.finished
+    pbp, snaps = league.pbp, league.snaps
+    team_week, player_week = league.team_week, league.player_week
+    base_rates, players = league.base_rates, league.players
+    ngs, pfr, ftn, participation = league.ngs, league.pfr, league.ftn, league.participation
+
+    depth_history = league.depth_history[league.depth_history["team"].isin(teams)].copy()
+    depth = boundaries.snapshot_at(depth_history, as_of=cutoff)
+
+    injuries = league.injuries
+    injuries = injuries[(injuries["week"] == game.week) & injuries["team"].isin(teams)].copy()
+
+    rosters = league.rosters
+    rosters = rosters[rosters["team"].isin(teams) & (rosters["week"] <= game.week)]
+    if not rosters.empty:
+        rosters = rosters[rosters["week"] == rosters["week"].max()].copy()
 
     club_snap = None
     club_reports = None
