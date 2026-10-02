@@ -91,3 +91,41 @@ def test_a_phone_drops_the_same_columns_the_template_marks():
     # And a column hidden on a phone always has a header hidden with it: a
     # hidden cell under a visible header shifts every label along the row.
     assert html.count('{{ raw(') == 6 and html.count('class="n win"') >= 6
+
+
+def test_a_table_is_never_laid_out_as_a_grid():
+    """`display:grid` on a <table> makes thead and tbody independent grid
+    items: the header row sizes itself to its own text and the rows beneath it
+    to theirs, so every label ends up over the wrong column.
+
+    `.board` carried that declaration from the six-card design Stage 3
+    replaced with one table, and it was scrambling the matchup board on the
+    preview as well as on the slate's pages.
+    """
+    css = STYLE.read_text(encoding="utf-8")
+    table_classes = set()
+    for path in TEMPLATES:
+        html = path.read_text(encoding="utf-8")
+        for attrs in re.findall(r"<table[^>]*class=\"([^\"]+)\"", html):
+            table_classes.update(attrs.split())
+    assert table_classes, "no classed tables found; this check would pass vacuously"
+    for name in sorted(table_classes):
+        for rule in re.findall(rf"(?:^|\}}|\n)\s*[^{{}}\n]*\.{re.escape(name)}\b[^{{}}]*\{{([^}}]*)\}}", css):
+            assert "display:grid" not in rule.replace(" ", ""), \
+                f"a table carries .{name}, which sets display:grid"
+
+
+def test_a_column_hidden_on_a_phone_hides_its_header_with_it():
+    """`th.win` hides a header and `td.raw` hides its cells; there is no rule
+    for `th.raw`. Spelling a header that way leaves it on the page with its
+    column gone, and every figure in the row lands one column to the left of
+    its name. That reached the slate's team stats table.
+    """
+    narrow = "".join(STYLE.read_text(encoding="utf-8").split("@media (max-width:900px)")[1:])
+    hidden_headers = {"win"} & set(re.findall(r"th\.(\w+)", narrow))
+    assert hidden_headers == {"win"}, "the rule that hides a header has changed"
+    for path in TEMPLATES:
+        html = path.read_text(encoding="utf-8")
+        for attrs in re.findall(r"<th[^>]*class=\"([^\"]+)\"", html):
+            assert "raw" not in attrs.split(), \
+                f"{path.name}: a header hides with 'win', not 'raw' ({attrs})"

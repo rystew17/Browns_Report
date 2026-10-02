@@ -205,18 +205,21 @@
   .club dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; line-height:1.4; padding:.2rem .45rem; border-radius:4px; }
   .club dd small { display:block; color:var(--faint); font-size:.72rem; margin-top:.2rem; line-height:1.35; }
 
-  /* ---------- matchup board ---------- */
-  .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:var(--sp-2); margin:var(--sp-2) 0 var(--sp-4); }
-  .mu { background:var(--box); border:1px solid var(--border); border-radius:var(--radius); padding:var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-1); }
-  .mu .t { font-weight:700; font-size:.9rem; }
-  .mu .v { display:grid; grid-template-columns:1fr auto; gap:.35rem var(--sp-2); font-size:.8rem; line-height:1.4; }
-  .mu .v span:nth-child(even) { text-align:right; font-variant-numeric:tabular-nums; }
+  /* ---------- matchup board ----------
+     `.board` is a table. It was a grid of six cards until Stage 3 replaced
+     them with one compact table per direction, and the grid declaration
+     outlived the cards: `display:grid` on a <table> makes thead and tbody
+     grid items that size themselves independently, so the header row came out
+     narrow and left-packed while the rows beneath it ran the full width, with
+     every label sitting over the wrong column. It had been doing that on the
+     preview's matchup page as well as the slate's. The margin is all the rule
+     was still contributing, so that is all it does now. */
+  table.board { margin:var(--sp-2) 0 var(--sp-4); }
   .chip { align-self:flex-start; font:700 .66rem/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:.3rem .45rem; border-radius:4px; }
   .chip.edge-cle { background:var(--cle); color:#fff; }
   .chip.edge-opp { background:var(--opp); color:#fff; }
   .chip.even { background:var(--even-bg); color:var(--even); }
   .chip.unknown { background:var(--panel); color:var(--faint); }
-  .mu .foot { font-size:.72rem; color:var(--faint); margin-top:auto; }
 
   ol.watch { margin:var(--sp-2) 0; padding-left:1.3rem; }
   ol.watch li { margin:.35rem 0; max-width:80ch; }

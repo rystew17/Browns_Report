@@ -241,7 +241,11 @@
         <th class="group {{ tcls(away) }}" colspan="2">{{ away }}</th>
         <th class="group {{ tcls(home) }}" colspan="2">{{ home }}</th></tr>
       <tr><th class="l narrow-cell">Stat</th>
-        {% for abbr in teams %}<th class="n sep lead {{ tcls(abbr) }}"><span class="wide-only">Weighted</span><span class="narrow-only-inline">{{ abbr }}</span></th><th class="n raw">{{ this_year }}</th>{% endfor %}</tr>
+        {# A column dropped on a phone hides its header with `win` and its
+           cells with `raw`; there is no rule for `th.raw`, so spelling the
+           header that way left five headers over three cells and every figure
+           one column to the left of its name. #}
+        {% for abbr in teams %}<th class="n sep lead {{ tcls(abbr) }}"><span class="wide-only">Weighted</span><span class="narrow-only-inline">{{ abbr }}</span></th><th class="n win">{{ this_year }}</th>{% endfor %}</tr>
     </thead>
     <tbody>
       {% for row in key_stats %}
