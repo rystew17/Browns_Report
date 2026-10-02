@@ -21,9 +21,33 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from sklearn.linear_model import Ridge
 
 RIDGE_ALPHA = 250.0
+
+
+def _ridge(design, target: np.ndarray, alpha: float) -> tuple[np.ndarray, float]:
+    """Ridge with an unpenalised intercept, solved on the normal equations.
+
+    The same fit scikit-learn's `Ridge(fit_intercept=True)` performs, written
+    out: the design is sparse and only sixty-five columns wide, so the normal
+    equations are a 65x65 solve and the centring never densifies anything.
+
+        minimise  ||y - (X b + c)||^2 + alpha ||b||^2
+
+    Centre X and y, solve (Xc'Xc + alpha I) b = Xc' yc, then c = mean(y) -
+    mean(X) . b. Written here rather than imported because scikit-learn is a
+    binary dependency for one call, and on 2026-10-02 Windows Application
+    Control blocked its _liblinear DLL, which stopped every local build.
+    """
+    rows = design.shape[0]
+    gram = np.asarray((design.T @ design).todense(), dtype=float)
+    cross = np.asarray(design.T @ target, dtype=float).ravel()
+    means = np.asarray(design.mean(axis=0), dtype=float).ravel()
+    target_mean = float(target.mean())
+    centred_gram = gram - rows * np.outer(means, means)
+    centred_cross = cross - rows * means * target_mean
+    beta = np.linalg.solve(centred_gram + alpha * np.eye(design.shape[1]), centred_cross)
+    return beta, target_mean - float(means @ beta)
 
 
 def adjusted_epa(plays: pd.DataFrame, *, mask: str = "is_scrimmage",
@@ -46,13 +70,11 @@ def adjusted_epa(plays: pd.DataFrame, *, mask: str = "is_scrimmage",
         (p["posteam"] == p["home_team"]).to_numpy(dtype=float).reshape(-1, 1))
     design = sparse.hstack([off, dfn, home]).tocsr()
 
-    model = Ridge(alpha=alpha, fit_intercept=True, solver="auto")
-    model.fit(design, p["epa"].to_numpy(dtype=float))
-    coef = model.coef_
+    coef, intercept = _ridge(design, p["epa"].to_numpy(dtype=float), alpha)
     return pd.DataFrame({
         "team": teams,
-        "off_adj": model.intercept_ + coef[:k],
-        "def_adj": model.intercept_ + coef[k:2 * k],
+        "off_adj": intercept + coef[:k],
+        "def_adj": intercept + coef[k:2 * k],
         "off_plays": p.groupby("posteam").size().reindex(teams).fillna(0).to_numpy(),
         "def_plays": p.groupby("defteam").size().reindex(teams).fillna(0).to_numpy(),
     })

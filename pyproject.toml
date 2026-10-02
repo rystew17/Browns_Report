@@ -23,7 +23,6 @@ dependencies = [
     # NFL.com's injury report is HTML only.
     "beautifulsoup4>=4.12",
     "scipy>=1.11",
-    "scikit-learn>=1.5",
     "statsmodels>=0.14",
     "google-cloud-bigquery>=3.25",
     "google-cloud-storage>=2.18",

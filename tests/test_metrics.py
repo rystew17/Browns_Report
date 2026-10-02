@@ -452,3 +452,34 @@ def test_pass_grid_and_run_lanes():
     assert math.isnan(lanes.loc["middle", "yards_per_carry"])
     assert units.matchup_expectation(0.1, 0.05, 0.0) == pytest.approx(0.15)
     assert math.isnan(units.matchup_expectation(0.1, math.nan, 0.0))
+
+
+def test_the_ridge_solve_matches_a_dense_least_squares_reference():
+    """`metrics.adjusted` fits its own ridge rather than importing one, so the
+    fit is held to the textbook equivalent: least squares on the design with
+    sqrt(alpha) penalty rows appended and an unpenalised intercept column.
+
+    Written when Windows Application Control blocked scikit-learn's DLL and
+    every local build stopped; the dependency went with it.
+    """
+    import numpy as np
+    from scipy import sparse
+
+    from browns_report.metrics.adjusted import _ridge
+
+    rng = np.random.default_rng(11)
+    rows, cols, alpha = 400, 7, 9.0
+    dense = rng.normal(size=(rows, cols))
+    target = dense @ rng.normal(size=cols) + 3.5 + rng.normal(scale=0.4, size=rows)
+    beta, intercept = _ridge(sparse.csr_matrix(dense), target, alpha)
+
+    # The same problem, written out: an intercept column that the penalty rows
+    # leave alone.
+    design = np.column_stack([dense, np.ones(rows)])
+    penalty = np.zeros((cols, cols + 1))
+    penalty[:cols, :cols] = np.sqrt(alpha) * np.eye(cols)
+    stacked = np.vstack([design, penalty])
+    answer = np.linalg.lstsq(stacked, np.concatenate([target, np.zeros(cols)]), rcond=None)[0]
+
+    assert np.allclose(beta, answer[:cols], atol=1e-8)
+    assert abs(intercept - answer[cols]) < 1e-8
