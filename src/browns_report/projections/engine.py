@@ -115,16 +115,92 @@ def _finite(value) -> float | None:
     return number if np.isfinite(number) else None
 
 
-def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
-            params: model_mod.Params = model_mod.Params(),
-            drive_rows: pd.DataFrame | None = None) -> Projection:
+@dataclass
+class Fit:
+    """What every game of one slate shares: one feature walk, one backtest.
+
+    The expensive half of a projection does not depend on which game is being
+    projected. `features` walks twenty-seven seasons, and the backtest refits
+    the model once per held-out season; between them they are nearly all of a
+    build. Both read only games before the target season, so a whole week
+    takes them once and `project_one` then costs milliseconds a game plus its
+    simulation.
+
+    `before_index` is the row the shared backtest was cut at. Any later game of
+    the same season reads the same held-out record, because the backtest tests
+    seasons up to `season - 1` and trains on finished games before each of
+    them: the rows between the two indices are all in the target season, which
+    neither step can see. `project_one` refits the spread and total models at
+    each game's own index anyway, so a projection taken from a slate is the one
+    projecting that game alone gives, to the last bit.
+    """
+
+    games: pd.DataFrame
+    passers: pd.DataFrame
+    frame: pd.DataFrame
+    season: int
+    before_index: int
+    summary: backtest_mod.BacktestResult
+    held_out: pd.DataFrame = field(repr=False)
+    margins: dist_mod.MarginDistribution = field(repr=False)
+    disagreement: tuple[contract.Disagreement, ...] = ()
+    # Possession-simulation tables for this season, fitted from the five
+    # seasons before it. None when no drive history was supplied.
+    tables: sim_mod.Tables | None = None
+
+
+def _index_of(games: pd.DataFrame, game_id: str) -> int:
     matches = np.flatnonzero(games["game_id"].to_numpy() == game_id)
     if not len(matches):
         raise KeyError(f"{game_id} is not in the game history")
-    index = int(matches[0])
+    return int(matches[0])
+
+
+def fit(games: pd.DataFrame, passers: pd.DataFrame, *, season: int, before_index: int,
+        params: model_mod.Params = model_mod.Params(),
+        drive_rows: pd.DataFrame | None = None) -> Fit:
+    """The shared half of a projection: features, the backtest, the margin
+    distribution and the simulation tables."""
+    frame = model_mod.features(games, passers, params)
+
+    # Held-out record and the probability layer, from seasons before this one.
+    summary, held_out = backtest_mod.run(games.iloc[:before_index].reset_index(drop=True),
+                                         frame.iloc[:before_index].reset_index(drop=True),
+                                         last_test=season - 1)
+    scored = held_out[np.isfinite(held_out["projected_margin"])]
+    residual_sd = float(np.std(scored["result"] - scored["projected_margin"]))
+    weighting = scored[scored["season"] >= backtest_mod.FIRST_WEIGHT_SEASON]
+    weights = dist_mod.fit_weights(weighting["projected_margin"].to_numpy(),
+                                   weighting["result"].to_numpy(), residual_sd)
+    margins = dist_mod.MarginDistribution(sd=residual_sd, weights=weights)
+
+    window = (sim_mod.table_window(drive_rows, season)
+              if drive_rows is not None else None)
+    tables = (sim_mod.Tables.fit(window)
+              if window is not None and not window.empty else None)
+
+    return Fit(games=games, passers=passers, frame=frame, season=season,
+               before_index=before_index, summary=summary, held_out=held_out,
+               margins=margins, disagreement=disagreement_table(held_out),
+               tables=tables)
+
+
+def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
+            params: model_mod.Params = model_mod.Params(),
+            drive_rows: pd.DataFrame | None = None) -> Projection:
+    """One game, fitted and projected on its own."""
+    index = _index_of(games, game_id)
+    fitted = fit(games, passers, season=int(games.iloc[index]["season"]),
+                 before_index=index, params=params, drive_rows=drive_rows)
+    return project_one(fitted, game_id)
+
+
+def project_one(fitted: Fit, game_id: str) -> Projection:
+    """One game of a slate, from a fit the whole slate shares."""
+    games, frame = fitted.games, fitted.frame
+    index = _index_of(games, game_id)
     row = games.iloc[index]
 
-    frame = model_mod.features(games, passers, params)
     rows = model_mod.training_rows(games, before_index=index)
     spread = model_mod.fit_spread(frame, games, rows)
     total = model_mod.fit_total(frame, games, rows)
@@ -133,17 +209,8 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
     margin = float(spread.predict(x_spread)[0])
     projected_total = float(total.predict(x_total)[0])
 
-    # Held-out record and the probability layer, from seasons before this one.
-    target_season = int(row["season"])
-    summary, held_out = backtest_mod.run(games.iloc[:index].reset_index(drop=True),
-                                         frame.iloc[:index].reset_index(drop=True),
-                                         last_test=target_season - 1)
-    scored = held_out[np.isfinite(held_out["projected_margin"])]
-    residual_sd = float(np.std(scored["result"] - scored["projected_margin"]))
-    weighting = scored[scored["season"] >= backtest_mod.FIRST_WEIGHT_SEASON]
-    weights = dist_mod.fit_weights(weighting["projected_margin"].to_numpy(),
-                                   weighting["result"].to_numpy(), residual_sd)
-    margins = dist_mod.MarginDistribution(sd=residual_sd, weights=weights)
+    summary, held_out = fitted.summary, fitted.held_out
+    margins = fitted.margins
 
     contributions = spread.contributions(x_spread)
     drivers = tuple(contract.Driver(label=model_mod.SPREAD_LABELS[name], points=points)
@@ -181,11 +248,9 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         over = float(totals.over(projected_total, total_line)[0])
     total_push = None
     priced_by = "distribution"
-    window = (sim_mod.table_window(drive_rows, target_season)
-              if drive_rows is not None else None)
-    if window is not None and not window.empty and (line is not None or total_line is not None):
+    if fitted.tables is not None and (line is not None or total_line is not None):
         prices = sim_mod.closing_prices(
-            sim_mod.Tables.fit(window), game_id=game_id, projected_margin=margin,
+            fitted.tables, game_id=game_id, projected_margin=margin,
             projected_total=projected_total, spread_line=line, total_line=total_line)
         cover, push = prices.cover, prices.push
         over, total_push = prices.over, prices.total_push
@@ -201,9 +266,9 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         total_coefficients=total.raw_coefficients(),
         home_starter=frame.loc[index, "home_starter"],
         away_starter=frame.loc[index, "away_starter"],
-        home_starter_name=_starter_name(games, passers, index, "home",
+        home_starter_name=_starter_name(games, fitted.passers, index, "home",
                                         frame.loc[index, "home_starter"]),
-        away_starter_name=_starter_name(games, passers, index, "away",
+        away_starter_name=_starter_name(games, fitted.passers, index, "away",
                                         frame.loc[index, "away_starter"]),
         home_qb_rating=float(frame.loc[index, "home_qb_rating"]),
         away_qb_rating=float(frame.loc[index, "away_qb_rating"]),
@@ -211,7 +276,7 @@ def project(games: pd.DataFrame, passers: pd.DataFrame, game_id: str, *,
         cover_probability=cover, push_probability=push, over_probability=over,
         total_push_probability=total_push, priced_by=priced_by,
         total_interval=(projected_total - spread_of_total, projected_total + spread_of_total),
-        disagreement_table=disagreement_table(held_out),
+        disagreement_table=fitted.disagreement,
         held_out=held_out,
         frame=frame,
     )
