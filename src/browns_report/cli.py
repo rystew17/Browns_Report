@@ -171,7 +171,16 @@ def cmd_slate(args: argparse.Namespace) -> int:
         print(f"  skipped {game_id}: {why}", file=sys.stderr)
     for warning in built.warnings:
         print(f"  warning: {warning}", file=sys.stderr)
-    print(paths[-1])
+    if not paths:
+        print("error: nothing rendered", file=sys.stderr)
+        return 2
+    # The index for a whole week, or the pages themselves for a partial build,
+    # which leaves the week's index alone.
+    if built.partial:
+        for path in paths:
+            print(path)
+    else:
+        print(paths[-1])
     return 0
 
 

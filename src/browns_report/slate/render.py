@@ -152,7 +152,13 @@ def render_index(build, *, output_dir: Path) -> Path:
 
 
 def render_all(build, *, output_dir: Path) -> list[Path]:
-    """Every page of the slate, index last so it never links to a missing page."""
+    """Every page of the slate, index last so it never links to a missing page.
+
+    A partial build leaves the index alone. `--game-id` exists for iterating on
+    one page, and writing the index from two games replaces the week's own with
+    one that says "no page" against the thirteen it did not build, while their
+    pages sit beside it perfectly intact.
+    """
     paths = []
     for page in build.games:
         try:
@@ -163,5 +169,8 @@ def render_all(build, *, output_dir: Path) -> list[Path]:
             build.skipped[page.game.game_id] = "did not render"
     build.games = [p for p in build.games
                    if p.game.game_id not in build.skipped]
+    if build.partial:
+        build.warnings.append("partial build: the week's index was left as it was")
+        return paths
     paths.append(render_index(build, output_dir=output_dir))
     return paths

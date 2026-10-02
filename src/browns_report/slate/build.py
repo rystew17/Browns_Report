@@ -66,6 +66,9 @@ class SlateBuild:
     # Games of the week that are not pages: already played, or unprojectable.
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # True when `only` limited the build, so the week's index is not rewritten
+    # from a handful of games.
+    partial: bool = False
     # Every corpus file this build read, taken once when the reading is done.
     # Each page lists the same set because each page was built from the same
     # read; taking it per page instead would hand page one fewer files than
@@ -144,7 +147,8 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
     league_frames = preview.load_league(corpus, season=slate.season, cutoff=cutoff,
                                         schedule_all=schedule_all)
     build_out = SlateBuild(run_id=uuid.uuid4().hex[:12], built_at=built_at, as_of=cutoff,
-                           live=live, slate=slate, warnings=warnings)
+                           live=live, slate=slate, warnings=warnings,
+                           partial=bool(only))
     build_out.skipped = {gid: "already played" for gid in slate.finished_ids}
 
     bundles: dict[str, object] = {}
