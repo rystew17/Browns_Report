@@ -118,6 +118,13 @@
      column is the one the ranks and the writing use, and the seasons behind
      it, the league average and the expected figure are a wider screen's. */
   .narrow-only, .narrow-only-inline, .narrow-cell, .phone-only { display:none; }
+  /* A row's own dropped figures, carried under its name on a narrow screen.
+     The full club names go the other way: "Indianapolis Colts at Washington
+     Commanders" under "IND at WAS" wraps to four lines in a phone's first
+     column and says nothing the row has not, so it is marked wide-only. */
+  /* small.sublabel is (0,1,1) and outranks a bare class, so these carry the
+     element and both classes or they never apply at all. */
+  small.sublabel.rowextra { display:none; }
   @media (max-width:900px) {
     th.win, td.win, td.raw { display:none; }
     /* A label that cannot wrap sets the whole table: "Special teams over
@@ -320,7 +327,12 @@
     .scroll table td, .scroll table th { padding:.4rem .28rem; }
     .scroll table.board td.l.metric { max-width:7rem; }
   }
-  @media (max-width:480px) {
+  /* 560px, not 480: the week index keeps all eight columns up to its
+     breakpoint, and between 481 and 540 that is a 512px table in a 447px box.
+     A foldable, a split screen and a phone with display zoom all land in that
+     band, and the table ran off the side there while every width either side
+     of it was fine. */
+  @media (max-width:560px) {
     /* A column a phone has no room for, hidden with its header. The wider
        breakpoint's `win`/`raw` pair is too blunt here: the slate's index fits
        whole on a tablet and only runs over on a phone. */
@@ -329,6 +341,19 @@
        900px, where these columns are still on the page. */
     .phone-only { display:block; margin:var(--sp-1) 0 var(--sp-3); font-size:.76rem;
       color:var(--faint); }
+    small.sublabel.rowextra { display:block; margin-top:.25rem; font-weight:500;
+      white-space:normal; color:var(--muted); }
+    small.sublabel.clubnames { display:none; }
+    /* The week index carries its dropped figures under the matchup, so its
+       first column is the one that needs the width: the 8rem cap that suits a
+       game page's board left "IND at WAS" wrapping in two and its own line in
+       six. The three numbers beside it are short and fixed. */
+    .scroll table.slate-index td.l.metric { max-width:none; width:46%; }
+    /* The values stay on one line; the headers must not. Holding "Model
+       margin" on one line is what sets the column's minimum, and it pushed
+       Home win off the side of the screen. */
+    .scroll table.slate-index td.n { white-space:nowrap; }
+    .scroll table.slate-index th.n { white-space:normal; }
     /* On a phone the section's own side padding decides whether a table fits:
        the held-out record runs to 334px where the padded body leaves 324. The
        card's border already marks the edge, so the tables take the full width

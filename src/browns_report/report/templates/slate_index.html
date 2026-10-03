@@ -28,7 +28,7 @@
 </header>
 
 <div class="scroll">
-<table class="board tight">
+<table class="board tight slate-index">
   <thead>
     <tr>
       <th class="l">Game</th>
@@ -49,10 +49,17 @@
     {% for row in rows %}
     <tr>
       <td class="l metric">{% if row.href %}<a href="{{ row.href }}">{{ row.away }} at {{ row.home }}</a>{% else %}{{ row.away }} at {{ row.home }}{% endif %}
-        <small class="sublabel">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small>
+        <small class="sublabel clubnames">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small>
         {# A game already played says so here rather than in a column about
            model and market, which it has neither of. #}
-        {% if not row.projected %}<small class="sublabel">{{ row.note }}</small>{% endif %}</td>
+        {% if not row.projected %}<small class="sublabel">{{ row.note }}</small>{% endif %}
+        {# What the narrow layout takes out of the row, put back under the
+           matchup. A phone drops the two totals and the disagreement for
+           want of width, and a hidden column is worse than a scrolling one:
+           there is nothing to scroll to and no sign anything is missing. #}
+        {% if row.projected %}
+        <small class="sublabel rowextra">Total {{ '%.0f'|format(row.model_total) }} model{% if row.market_total is not none %} · {{ '%g'|format(row.market_total) }} market{% endif %}{% if row.gap is not none %} · {{ '%.1f'|format(row.gap|abs) }} pts apart{% if row.model_side %}, toward {{ row.model_side }}{% endif %}{% endif %}</small>
+        {% endif %}</td>
       <td class="l">{{ kickoff_et(row.kickoff) }}</td>
       {% if row.projected %}
       <td class="n sep lead">{{ row.model_favorite }} {{ '%.1f'|format(row.model_margin|abs) }}</td>

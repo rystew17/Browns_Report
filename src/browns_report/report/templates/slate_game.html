@@ -170,7 +170,8 @@
       <tbody>
         {% for line in market %}
         <tr>
-          <td class="l metric">{{ line.label }}<small class="sublabel">{{ line.selection }}</small></td>
+          <td class="l metric">{{ line.label }}<small class="sublabel">{{ line.selection }}</small>
+            <small class="sublabel rowextra">needs {{ fmtv(line.break_even, 'pct') }} to be worth the price</small></td>
           <td class="l">{{ line.line }}</td>
           <td class="n sep">{{ line.price }}</td>
           <td class="n phone-drop">{{ fmtv(line.break_even, 'pct') }}</td>
@@ -381,7 +382,9 @@
       <thead><tr><th class="l">Held out</th><th class="n phone-drop">Games</th><th class="n sep lead">Model error</th><th class="n">Recent average</th><th class="n phone-drop">Gain</th><th class="n sep">In 80% range</th></tr></thead>
       <tbody>
         {% for m in pb.markets %}
-        <tr><td class="l metric prose">{{ m.label }}</td><td class="n phone-drop">{{ m.games|integer }}</td>
+        <tr><td class="l metric prose">{{ m.label }}
+          <small class="sublabel rowextra">{{ m.games|integer }} games · {{ fmtv(m.improvement, 'pct') }} better than a recent average</small></td>
+          <td class="n phone-drop">{{ m.games|integer }}</td>
           <td class="n sep lead">{{ '%.2f'|format(m.error) if m.unit != 'yards' else '%.1f'|format(m.error) }}</td>
           <td class="n">{{ '%.2f'|format(m.baseline_error) if m.unit != 'yards' else '%.1f'|format(m.baseline_error) }}</td>
           <td class="n phone-drop">{{ fmtv(m.improvement, 'pct') }}</td>
