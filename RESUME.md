@@ -1376,3 +1376,58 @@ the build button all answer 404.
 Nothing in the build order. The model work the earlier handoff left
 pre-registered (availability, a shared per-game factor in the simulation, the
 quarterback serving mismatch) is the next thing worth doing.
+
+## Built for the phone (2026-10-03)
+
+The owner reads this on a phone first, and reported the week index running off
+the screen with nothing to scroll. The cause was not width: it was that the
+narrow layout **hid** the two totals and the disagreement, and a hidden column
+is worse than a scrolling one, because there is nothing to scroll to and no
+sign anything is missing.
+
+### The rule this settles
+
+**A narrow screen moves a figure; it never loses one.** Every column dropped
+below the breakpoint reappears under its own row:
+
+* the week index carries "Total 49 model · 47.5 market · 4.1 pts apart, toward
+  WAS" under the matchup,
+* the posted lines carry "needs 51.2% to be worth the price",
+* the player record carries its sample and its gain.
+
+The full club names go the other way, marked to show only on a wide screen:
+"Indianapolis Colts at Washington Commanders" under "IND at WAS" wraps to four
+lines in a phone's first column and says nothing the row has not.
+
+### What changed
+
+* `phone-drop` moves from 480px to **560px**. Between 481 and 540 the index
+  kept all eight columns in a box too small for them, which is where a
+  foldable, a split screen and a phone with display zoom all land.
+* Below 360px the boards take a notch off their type and padding.
+* `.scroll` paints its shadows against the scroller, so an edge shadow appears
+  only while there is more table past it and both vanish once it fits. Where a
+  table still cannot fit, at a large accessibility text size, it says so.
+* **The app's own page had tables with no scroll container at all**, so a row
+  wider than the screen was simply cut off. Below 560px each row is now its
+  own block with the column name on the cell, which cannot overflow at any
+  width or text size. It was also missing `text-size-adjust`, which the
+  report's stylesheet has always set, leaving a mobile browser free to inflate
+  its text and widen a table for reasons nothing in the CSS explained.
+
+### Two CSS traps, both of which cost a build each
+
+* **`small.sublabel` is (0,1,1) and quietly outranks a bare class.**
+  `.rowextra` and `.clubnames` did nothing at all until they were written as
+  `small.sublabel.rowextra`. The symptom is a rule that is plainly in the
+  stylesheet, plainly inside a matching media query, and plainly ignored.
+* **Holding numeric headers on one line is what pushes a table off the
+  screen.** Adding `white-space:nowrap` to `th.n` to tidy the index's columns
+  reproduced the very fault being fixed. The values stay on one line; the
+  headers wrap. This is the third time this repo has learned it.
+
+### Measured
+
+Across the index and four game pages at 320, 360, 390, 430, 500, 560, 600,
+820 and 1280 px: **no table scrolls and no page scrolls sideways**. The app
+page is clean from 280 to 600 px and holds at 1.6x text on a 360px screen.
