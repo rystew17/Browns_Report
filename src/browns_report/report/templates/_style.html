@@ -85,6 +85,28 @@
     background-size: 28px 100%, 28px 100%, 12px 100%, 12px 100%;
     background-attachment: local, local, scroll, scroll; }
   table { border-collapse:collapse; width:100%; font-size:.86rem; }
+  /* ---------- pinned while a table is swiped ----------
+     The first column holds what the row is about and the header row what each
+     figure is, so both stay put: swiping sideways on a phone otherwise leaves
+     a screen of numbers belonging to nothing.
+
+     `border-collapse:collapse` drops the borders of a sticky cell, so the
+     edges are drawn as shadows instead, and a sticky cell needs an opaque
+     background of its own or the cells beneath slide through it. */
+  .scroll table td:first-child, .scroll table th:first-child {
+    position:sticky; left:0; z-index:2; background:var(--box);
+    box-shadow:1px 0 0 var(--border); }
+  .scroll table thead th:first-child { background:var(--panel); }
+  /* A long table (the week's games) scrolls inside its own pane, which is what
+     lets its heading row stay on screen while the page is read down it. */
+  .scroll.pane { max-height:78vh; overscroll-behavior:auto; }
+  .scroll.pane table thead th { position:sticky; top:0; z-index:3;
+     box-shadow:0 1px 0 var(--border); }
+  /* The corner cell is pinned both ways, so it has to paint above both: at
+     the same z-index as the rest of the header row, the next heading along
+     slid over the top of it and "Game" vanished under "Model margin". */
+  .scroll table thead th:first-child,
+  .scroll.pane table thead th:first-child { z-index:5; }
   th, td { padding:.55rem .6rem; border-bottom:1px solid var(--border); vertical-align:middle; line-height:1.4; }
   /* Headers wrap. Holding "Yards per attempt" on one line set the column's
      minimum width and pushed the whole table into a scrollbar. */
@@ -333,34 +355,15 @@
      band, and the table ran off the side there while every width either side
      of it was fine. */
   @media (max-width:560px) {
-    /* A column a phone has no room for, hidden with its header. The wider
-       breakpoint's `win`/`raw` pair is too blunt here: the slate's index fits
-       whole on a tablet and only runs over on a phone. */
-    th.phone-drop, td.phone-drop { display:none; }
-    /* Its note belongs to the same breakpoint: `.narrow-only` starts at
-       900px, where these columns are still on the page. */
+    /* The phone used to lose these columns. It swipes to them instead: the
+       owner asked for every column, with the game and the headings pinned so
+       a sideways swipe never loses track of which row or which figure. */
     .phone-only { display:block; margin:var(--sp-1) 0 var(--sp-3); font-size:.76rem;
       color:var(--faint); }
-    small.sublabel.rowextra { display:block; margin-top:.25rem; font-weight:500;
-      white-space:normal; color:var(--muted); }
     small.sublabel.clubnames { display:none; }
-    /* The week index carries its dropped figures under the matchup, so its
-       first column is the one that needs the width: the 8rem cap that suits a
-       game page's board left "IND at WAS" wrapping in two and its own line in
-       six. The three numbers beside it are short and fixed. */
-    .scroll table.slate-index td.l.metric { max-width:none; width:46%; }
-    /* The values stay on one line; the headers must not. Holding "Model
-       margin" on one line is what sets the column's minimum, and it pushed
-       Home win off the side of the screen. */
-    .scroll table.slate-index td.n { white-space:nowrap; }
-    .scroll table.slate-index th.n { white-space:normal; }
-    /* On a phone the section's own side padding decides whether a table fits:
-       the held-out record runs to 334px where the padded body leaves 324. The
-       card's border already marks the edge, so the tables take the full width
-       and the prose keeps its inset. */
-    details.sec > .body { padding-left:0; padding-right:0; }
-    details.sec > .body > p, details.sec > .body > h3, details.sec > .body > .read,
-    details.sec > .body > ul, details.sec > .body > .strip {
-      padding-left:var(--sp-2); padding-right:var(--sp-2); }
+    /* The pinned column has to hold the matchup on one line: it is the only
+       thing on screen telling you which row the figures belong to. */
+    .scroll table.slate-index td.l.metric { max-width:none; min-width:6.4rem; }
+    .scroll table.slate-index td.l.metric a { white-space:nowrap; }
   }
 </style>

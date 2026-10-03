@@ -164,3 +164,35 @@ def test_every_app_table_either_stacks_on_a_phone_or_is_two_short_columns():
     assert len(tables) <= 1, f"a table that neither stacks nor is the credits table: {tables}"
     # A stacked cell is labelled, or its value arrives unexplained.
     assert html.count("data-label") >= 5
+
+
+def test_a_swiped_table_pins_the_row_and_the_heading():
+    """A table too wide for a phone scrolls sideways, and what it must not do
+    is take the row's name and the column's heading with it: a screen of
+    figures belonging to nothing is the same as no table at all.
+
+    The corner cell is pinned both ways, so it carries its own z-index above
+    the rest of the heading row. Without that, the next heading along painted
+    over the top of it and "Game" simply vanished.
+    """
+    css = STYLE.read_text(encoding="utf-8")
+    pinned = css[css.index("pinned while a table is swiped"):]
+    assert "position:sticky; left:0" in pinned.replace("\n", " ").replace("  ", " ")
+    assert ".scroll.pane table thead th { position:sticky; top:0" in pinned
+    # The shadows stand in for the borders a collapsed table drops on a
+    # sticky cell, so losing them means losing the column's edge entirely.
+    assert "box-shadow:1px 0 0 var(--border)" in pinned
+    assert "box-shadow:0 1px 0 var(--border)" in pinned
+    corner = pinned[pinned.index("corner cell"):]
+    assert "z-index:5" in corner
+
+
+def test_the_phone_keeps_every_column_of_the_week_index():
+    """The owner asked for all eight, swiped, rather than a tidy five with
+    three missing: a hidden column has nothing to scroll to and no sign it is
+    gone, which reads as a table cut off at the screen's edge."""
+    index = (SRC / "templates" / "slate_index.html").read_text(encoding="utf-8")
+    assert "phone-drop" not in index
+    assert 'class="scroll pane"' in index, "the index needs its pane to pin the heading row"
+    for column in ("Model total", "Market total", "Disagreement"):
+        assert column in index

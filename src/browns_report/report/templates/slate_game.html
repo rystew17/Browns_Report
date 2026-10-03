@@ -164,17 +164,16 @@
     <table class="bet tight">
       <thead><tr>
         <th class="l">Market</th><th class="l">Line</th>
-        <th class="n sep">Price</th><th class="n phone-drop">{{ head_label('Break even') }}</th>
+        <th class="n sep">Price</th><th class="n">{{ head_label('Break even') }}</th>
         <th class="n sep">{{ head_label('Book believes') }}</th><th class="n lead">{{ head_label('We say') }}</th>
       </tr></thead>
       <tbody>
         {% for line in market %}
         <tr>
-          <td class="l metric">{{ line.label }}<small class="sublabel">{{ line.selection }}</small>
-            <small class="sublabel rowextra">needs {{ fmtv(line.break_even, 'pct') }} to be worth the price</small></td>
+          <td class="l metric">{{ line.label }}<small class="sublabel">{{ line.selection }}</small></td>
           <td class="l">{{ line.line }}</td>
           <td class="n sep">{{ line.price }}</td>
-          <td class="n phone-drop">{{ fmtv(line.break_even, 'pct') }}</td>
+          <td class="n">{{ fmtv(line.break_even, 'pct') }}</td>
           <td class="n sep">{{ fmtv(line.book_probability, 'pct') }}</td>
           <td class="n lead">{{ fmtv(line.our_probability, 'pct') }}</td>
         </tr>
@@ -379,22 +378,21 @@
   <h3>The player model, held out</h3>
   <div class="scroll">
     <table class="tight">
-      <thead><tr><th class="l">Held out</th><th class="n phone-drop">Games</th><th class="n sep lead">Model error</th><th class="n">Recent average</th><th class="n phone-drop">Gain</th><th class="n sep">In 80% range</th></tr></thead>
+      <thead><tr><th class="l">Held out</th><th class="n">Games</th><th class="n sep lead">Model error</th><th class="n">Recent average</th><th class="n">Gain</th><th class="n sep">In 80% range</th></tr></thead>
       <tbody>
         {% for m in pb.markets %}
-        <tr><td class="l metric prose">{{ m.label }}
-          <small class="sublabel rowextra">{{ m.games|integer }} games · {{ fmtv(m.improvement, 'pct') }} better than a recent average</small></td>
-          <td class="n phone-drop">{{ m.games|integer }}</td>
+        <tr><td class="l metric prose">{{ m.label }}</td>
+          <td class="n">{{ m.games|integer }}</td>
           <td class="n sep lead">{{ '%.2f'|format(m.error) if m.unit != 'yards' else '%.1f'|format(m.error) }}</td>
           <td class="n">{{ '%.2f'|format(m.baseline_error) if m.unit != 'yards' else '%.1f'|format(m.baseline_error) }}</td>
-          <td class="n phone-drop">{{ fmtv(m.improvement, 'pct') }}</td>
+          <td class="n">{{ fmtv(m.improvement, 'pct') }}</td>
           <td class="n sep">{{ fmtv(m.interval_coverage, 'pct') }}</td></tr>
         {% endfor %}
         {% if pb.touchdown %}
-        <tr><td class="l metric prose">Anytime touchdown<small class="sublabel">log-loss; the bar is each position's scoring rate</small></td><td class="n phone-drop">{{ pb.touchdown.games|integer }}</td>
+        <tr><td class="l metric prose">Anytime touchdown<small class="sublabel">log-loss; the bar is each position's scoring rate</small></td><td class="n">{{ pb.touchdown.games|integer }}</td>
           <td class="n sep lead">{{ '%.3f'|format(pb.touchdown.log_loss) }}</td>
           <td class="n">{{ '%.3f'|format(pb.touchdown.baseline_log_loss) }}</td>
-          <td class="n phone-drop">{{ fmtv(1 - pb.touchdown.log_loss / pb.touchdown.baseline_log_loss, 'pct') }}</td>
+          <td class="n">{{ fmtv(1 - pb.touchdown.log_loss / pb.touchdown.baseline_log_loss, 'pct') }}</td>
           <td class="n sep">–</td></tr>
         {% endif %}
       </tbody>
