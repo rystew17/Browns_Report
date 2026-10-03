@@ -129,3 +129,38 @@ def test_a_column_hidden_on_a_phone_hides_its_header_with_it():
         for attrs in re.findall(r"<th[^>]*class=\"([^\"]+)\"", html):
             assert "raw" not in attrs.split(), \
                 f"{path.name}: a header hides with 'win', not 'raw' ({attrs})"
+
+
+# ---------------------------------------------------------------------------
+# The app page, which is read on a phone more than anywhere else
+# ---------------------------------------------------------------------------
+
+APP = SRC.parent / "app" / "index.html"
+
+
+def test_the_app_page_tells_a_phone_not_to_resize_its_text():
+    """Mobile browsers inflate text inside wide blocks on their own, which
+    widens a table past the screen for reasons nothing in the CSS explains.
+    The report's stylesheet has always said this; the app page had not."""
+    css = APP.read_text(encoding="utf-8")
+    assert "text-size-adjust:100%" in css.replace(" ", "")
+    assert 'name="viewport"' in css
+
+
+def test_every_app_table_either_stacks_on_a_phone_or_is_two_short_columns():
+    """These tables have no scroll container, so a row wider than the screen
+    is simply cut off with no way to reach the rest. Below 560px each row
+    becomes its own block instead, which cannot overflow at any text size.
+
+    The credits table is exempt: two columns of a label and a figure, which
+    fit a phone as they are.
+    """
+    html = APP.read_text(encoding="utf-8")
+    narrow = "".join(html.split("@media (max-width:560px)")[1:])
+    for rule in ("table.stack thead", "table.stack td::before"):
+        assert rule in narrow, rule
+    # Every table built by the page carries the class, or is the credits one.
+    tables = re.findall(r"<table(?![^>]*class=.{0,40}stack)[^>]*>", html)
+    assert len(tables) <= 1, f"a table that neither stacks nor is the credits table: {tables}"
+    # A stacked cell is labelled, or its value arrives unexplained.
+    assert html.count("data-label") >= 5

@@ -14,6 +14,10 @@
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   }
   *{box-sizing:border-box}
+  /* Mobile browsers inflate text inside wide blocks unless told not to, which
+     widens a table past the screen for reasons nothing in the CSS explains.
+     The report's stylesheet has always said this; this page had not. */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   body{margin:0;background:var(--bg);color:var(--ink);
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
   .wrap{max-width:820px;margin:0 auto;padding:24px 16px 64px}
@@ -36,7 +40,7 @@
     font:12px/1.6 var(--mono);max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
   #log.on{display:block}
   .warnline{color:#f0b429} .okline{color:#6fd69f}
-  table{width:100%;border-collapse:collapse;font-size:14px}
+  table{width:100%;max-width:100%;border-collapse:collapse;font-size:14px}
   th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
   th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:600}
   td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -47,6 +51,43 @@
   .pill.started{color:var(--warn);border-color:#ecd3a8} .pill.open{color:var(--orange);border-color:#ffc2ad}
   .empty{color:var(--ink-3);font-size:14px}
   .reportname{overflow-wrap:anywhere}
+
+  /* ---------- the phone, which is what this page is for ----------
+     These tables are three columns of short facts, not data grids, so on a
+     narrow screen each row becomes its own block and the column header moves
+     onto the cell. Nothing scrolls sideways.
+
+     They were plain tables with no scroll container, which is the worst of
+     both: a row wider than the screen was simply cut off, with no way to
+     reach the rest of it. That is easy to miss at a desktop's text size and
+     certain to be hit at a phone's. */
+  @media (max-width:560px){
+    .wrap{padding:16px 12px 48px}
+    .card{padding:12px}
+    table.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;
+      clip-path:inset(50%);white-space:nowrap}
+    table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:auto}
+    table.stack tr{border-bottom:1px solid var(--line);padding:10px 0}
+    table.stack tr:last-child{border-bottom:0}
+    table.stack td{border:0;padding:2px 0;display:flex;gap:10px;align-items:baseline;
+      justify-content:space-between;text-align:right}
+    /* The cell's own column name, so a value is never left unlabelled. */
+    table.stack td::before{content:attr(data-label);color:var(--ink-3);font-size:11px;
+      text-transform:uppercase;letter-spacing:.05em;font-weight:600;text-align:left;flex:0 0 auto}
+    table.stack td:first-child{display:block;text-align:left;font-weight:650;font-size:15px}
+    table.stack td:first-child::before{content:none}
+    /* A value that runs to two lines reads better from the left of its own box
+       than ragged against the right edge; a bare figure still sits right. */
+    table.stack td.muted{text-align:left}
+    /* The buttons are the row's action, so they start where the eye already is. */
+    table.stack td[data-label=""]{display:block;text-align:left;padding-top:6px}
+    .acts{gap:8px}
+    .acts button,.acts a{font-size:14px}
+    button{padding:10px 16px}
+    /* Two full-width buttons read better than two cramped side by side. */
+    #go,#go-slate{display:block;width:100%}
+    #go{margin-bottom:8px}
+  }
 </style>
 <body>
 <div class="wrap">
@@ -58,7 +99,7 @@
   <div class="card">
     <h2>Next game</h2>
     <div id="game" class="empty">Loading…</div>
-    <table id="slots" style="display:none;margin-top:10px">
+    <table id="slots" class="stack" style="display:none;margin-top:10px">
       <thead><tr><th>Scheduled build</th><th>Window</th><th>Runs</th></tr></thead>
       <tbody></tbody>
     </table>
@@ -72,7 +113,7 @@
   <div class="card">
     <h2>This week's slate</h2>
     <div id="slate" class="empty">Loading…</div>
-    <table id="slate-slots" style="display:none;margin-top:10px">
+    <table id="slate-slots" class="stack" style="display:none;margin-top:10px">
       <thead><tr><th>Scheduled build</th><th>Window</th><th>Runs</th></tr></thead>
       <tbody></tbody>
     </table>
@@ -137,7 +178,9 @@ async function loadStatus() {
             + (r.log ? ` · <a href="/api/log/${encodeURIComponent(r.run_id)}" target="_blank" rel="noopener">log</a>` : "")
             + (r.error ? `<div class="muted">${esc(r.error)}</div>` : "")).join("<br>")
         : (s.open_now ? '<span class="pill open">due now</span>' : '<span class="muted">not yet</span>');
-      return `<tr><td>${esc(slotName(s.name))}</td><td class="muted">${esc(s.opens)} to ${esc(s.shuts)}</td><td>${runs}</td></tr>`;
+      return `<tr><td>${esc(slotName(s.name))}</td>
+        <td class="muted" data-label="Window">${esc(s.opens)} to ${esc(s.shuts)}</td>
+        <td data-label="Runs">${runs}</td></tr>`;
     }).join("");
     $("slots").style.display = "";
   }
@@ -190,7 +233,9 @@ function renderSlate(slate) {
           + (r.log ? ` · <a href="/api/log/${encodeURIComponent(r.run_id)}" target="_blank" rel="noopener">log</a>` : "")
           + (r.error ? `<div class="muted">${esc(r.error)}</div>` : "")).join("<br>")
       : (s.open_now ? '<span class="pill open">due now</span>' : '<span class="muted">not yet</span>');
-    return `<tr><td>${esc(slotName(s.name))}</td><td class="muted">${esc(s.opens)} to ${esc(s.shuts)}</td><td>${runs}</td></tr>`;
+    return `<tr><td>${esc(slotName(s.name))}</td>
+      <td class="muted" data-label="Window">${esc(s.opens)} to ${esc(s.shuts)}</td>
+      <td data-label="Runs">${runs}</td></tr>`;
   }).join("");
   $("slate-slots").style.display = "";
   wireShareButtons();
@@ -212,11 +257,11 @@ async function loadReports() {
   const box = $("reports");
   if (!rows.length) { box.textContent = "No reports yet."; return; }
   box.className = "";
-  box.innerHTML = "<table><thead><tr><th>Report</th><th>Built</th><th></th></tr></thead><tbody>"
+  box.innerHTML = "<table class='stack'><thead><tr><th>Report</th><th>Built</th><th></th></tr></thead><tbody>"
     + rows.map(r => `<tr><td class="reportname">${esc(r.label || r.name)}<div class="muted">${r.size_kb} KB`
         + (r.kind === "slate" ? ` · ${esc(r.games)} games` : "") + `</div></td>
-        <td class="muted">${esc(r.modified)}</td>
-        <td><div class="acts"><a href="/report/${pathOf(r.name)}" target="_blank" rel="noopener">Open</a>
+        <td class="muted" data-label="Built">${esc(r.modified)}</td>
+        <td data-label=""><div class="acts"><a href="/report/${pathOf(r.name)}" target="_blank" rel="noopener">Open</a>
         <a href="/download/${pathOf(r.name)}" download>Download</a>
         <button class="share" data-name="${esc(r.name)}">Copy share link</button></div></td></tr>`).join("")
     + "</tbody></table>";

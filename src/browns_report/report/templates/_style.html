@@ -69,7 +69,21 @@
   .team-cle { color:var(--cle); } .team-opp { color:var(--opp); }
 
   /* ---------- tables ---------- */
-  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; background:var(--box); border:1px solid var(--border); border-radius:var(--radius); }
+  /* A table wider than the phone holding it scrolls inside this box rather
+     than pushing the page sideways. The two shadows say so: they are painted
+     against the scroller rather than the content, so one appears at an edge
+     only while there is more table past it, and both vanish once a table
+     fits. No script, and nothing to mistake for a border. */
+  .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; background:var(--box); border:1px solid var(--border); border-radius:var(--radius);
+    background-image:
+      linear-gradient(to right, var(--box) 30%, rgba(255,255,255,0)),
+      linear-gradient(to left, var(--box) 30%, rgba(255,255,255,0)),
+      linear-gradient(to right, rgba(49,29,0,.16), rgba(49,29,0,0)),
+      linear-gradient(to left, rgba(49,29,0,.16), rgba(49,29,0,0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 28px 100%, 28px 100%, 12px 100%, 12px 100%;
+    background-attachment: local, local, scroll, scroll; }
   table { border-collapse:collapse; width:100%; font-size:.86rem; }
   th, td { padding:.55rem .6rem; border-bottom:1px solid var(--border); vertical-align:middle; line-height:1.4; }
   /* Headers wrap. Holding "Yards per attempt" on one line set the column's
@@ -297,6 +311,14 @@
     details.sec > summary .hint { display:none; }
     details.sec > summary { padding:var(--sp-3); }
     details.sec > .body { padding:var(--sp-3) var(--sp-2) var(--sp-3); }
+  }
+  @media (max-width:360px) {
+    /* The smallest phones still sold. At 375px every table fits; at 320 the
+       boards were running about 20px over, which is a notch of padding and
+       type rather than another column taken away. */
+    .scroll table { font-size:.76rem; }
+    .scroll table td, .scroll table th { padding:.4rem .28rem; }
+    .scroll table.board td.l.metric { max-width:7rem; }
   }
   @media (max-width:480px) {
     /* A column a phone has no room for, hidden with its header. The wider
