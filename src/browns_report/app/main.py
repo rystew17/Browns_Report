@@ -31,7 +31,7 @@ import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from urllib.parse import unquote
 
@@ -127,14 +127,30 @@ async def _run_steps(job: Job, steps: list[list[str]]) -> None:
             job.publish(f"__FAILED__ {job.error}")
             _save_log(job)
             return
-    builds = any(args[0] == "build" for args in steps)
+    builds = any(args[0] in ("build", "slate") for args in steps)
     if job.output_path or not builds:
         job.status = "done"
-        job.publish(f"__DONE__ {Path(job.output_path).name if job.output_path else ''}")
+        job.publish(f"__DONE__ {_relative_output(job.output_path)}")
     else:
         job.status = "failed"
         job.error = "finished without writing a report"
         job.publish(f"__FAILED__ {job.error}")
+
+
+def _relative_output(path: str | None) -> str:
+    """A finished build's report, named the way a URL names it.
+
+    The file's own name is enough for a preview, which writes into the output
+    directory itself. A slate writes `slate/2026-wk04/index.html`, and the
+    basename alone sent the page to /report/index.html, which is nothing.
+    """
+    if not path:
+        return ""
+    where = Path(path)
+    try:
+        return where.resolve().relative_to(_settings().output_dir.resolve()).as_posix()
+    except (ValueError, OSError):
+        return where.name
 
 
 def _why_it_died(returncode: int | None, step: str) -> str:
@@ -167,18 +183,63 @@ def share_signature(name: str, token: str) -> str:
     return hmac.new(token.encode(), f"report:{name}".encode(), hashlib.sha256).hexdigest()[:24]
 
 
+def week_signature(week: str, token: str) -> str:
+    return hmac.new(token.encode(), f"week:{week}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def week_of(name: str) -> str | None:
+    """The slate week a page belongs to, as `slate/2026-wk04`, or None.
+
+    A slate week is shared whole rather than page by page. Sharing one game
+    and nothing else would be useless: its first link is back to the index,
+    and the index's links are to the other games.
+    """
+    parts = PurePosixPath(name.replace("\\", "/")).parts
+    if len(parts) >= 3 and parts[0] == "slate":
+        return f"{parts[0]}/{parts[1]}"
+    return None
+
+
 def share_path(name: str, token: str) -> str:
+    week = week_of(name)
+    if week is not None:
+        return f"/share/{name}?s={week_signature(week, token)}"
     return f"/share/{name}?s={share_signature(name, token)}"
 
 
-def _shared(request: Request, expected: str) -> bool:
-    """A valid share link for the report the path names."""
+def week_cookie(week: str) -> str:
+    """One cookie per shared week, scoped to that week's path.
+
+    The pages link to each other with relative hrefs, which carry no query
+    string, so the signature has to survive the first click. Scoping the
+    cookie to `/share/slate/<week>/` is what keeps it from being a key to
+    anything else.
+    """
+    return "slate_" + week.replace("/", "_").replace("-", "_")
+
+
+def _shared(request: Request, expected: str) -> str | None:
+    """The share grant this request carries, or None.
+
+    Returns the empty string for a single report and the week's name for a
+    slate week, so the caller knows which cookie to set.
+    """
     prefix = "/share/"
     if request.method != "GET" or not request.url.path.startswith(prefix):
-        return False
+        return None
     name = unquote(request.url.path[len(prefix):])
+    if not name:
+        return None
     supplied = request.query_params.get("s", "")
-    return bool(name) and secrets.compare_digest(supplied, share_signature(name, expected))
+    week = week_of(name)
+    if week is not None:
+        if secrets.compare_digest(supplied, week_signature(week, expected)):
+            return week
+        held = request.cookies.get(week_cookie(week), "")
+        if secrets.compare_digest(held, week_signature(week, expected)):
+            return week
+        return None
+    return "" if secrets.compare_digest(supplied, share_signature(name, expected)) else None
 
 
 @app.middleware("http")
@@ -186,8 +247,15 @@ async def _require_token(request: Request, call_next):
     expected = _settings().access_token
     if not expected:
         return await call_next(request)
-    if _shared(request, expected):
-        return await call_next(request)
+    grant = _shared(request, expected)
+    if grant is not None:
+        response = await call_next(request)
+        if grant:
+            response.set_cookie(week_cookie(grant), week_signature(grant, expected),
+                                max_age=60 * 60 * 24 * 14, httponly=True, samesite="lax",
+                                path=f"/share/{grant}/",
+                                secure=request.url.scheme == "https")
+        return response
     supplied = (request.query_params.get("k") or request.headers.get("x-access-token", "")
                 or request.cookies.get(TOKEN_COOKIE, ""))
     if not secrets.compare_digest(supplied, expected):
@@ -218,6 +286,19 @@ async def generate() -> JSONResponse:
     return JSONResponse({"job_id": job.id})
 
 
+@app.post("/api/slate")
+async def generate_slate() -> JSONResponse:
+    """A live build of the whole week's slate, started from the page."""
+    running = _running()
+    if running:
+        return JSONResponse({"ok": False, "error": "a build is already running",
+                             "job_id": running.id}, status_code=409)
+    job = Job(id=uuid.uuid4().hex[:12], label="slate")
+    JOBS[job.id] = job
+    asyncio.create_task(_run_steps(job, [["slate"]]))
+    return JSONResponse({"job_id": job.id})
+
+
 def _next_game():
     from browns_report.cli import _parse_date
     from browns_report.ingest import boundaries
@@ -234,7 +315,38 @@ STEPS = {
     schedule.EVENING: [["build", "--date", "today"]],
     # The snapshot first: seconds, where the build takes minutes.
     schedule.CLOSE: [["props", "--date", "today"], ["build", "--date", "today"]],
+    schedule.SLATE_THURSDAY: [["slate"]],
+    schedule.SLATE_SUNDAY: [["slate"]],
 }
+SLATE_SLOTS = (schedule.SLATE_THURSDAY, schedule.SLATE_SUNDAY)
+
+
+def _next_slate():
+    """The week the slate would build now, when it opened, and what is left.
+
+    Two kickoffs, for two jobs: the week's first game anchors its Thursday and
+    Sunday slots, and the first game still to be played is what a slot shuts
+    before.
+    """
+    import pandas as pd
+
+    from browns_report.ingest import boundaries
+    from browns_report.ingest.corpus import Corpus
+    from browns_report.slate import select
+
+    settings = _settings()
+    corpus = Corpus(settings.data_dir / "corpus")
+    frame = boundaries.with_kickoffs(corpus.read("schedules"))
+    now = datetime.now(timezone.utc)
+    week = select.find_slate(frame, as_of=now)
+
+    def earliest(frame_):
+        if frame_.empty:
+            return None
+        stamps = pd.to_datetime(frame_["kickoff_utc"], utc=True).dropna()
+        return stamps.min().to_pydatetime() if len(stamps) else None
+
+    return week, earliest(week.games), earliest(week.to_project)
 
 
 @app.post("/api/tick")
@@ -247,16 +359,42 @@ async def tick() -> JSONResponse:
     """
     settings = _settings()
     now = datetime.now(timezone.utc)
+    runs = schedule.runs(settings.data_dir)
+
+    # The preview's slots first: they are tied to one kickoff and cannot wait,
+    # where a slate slot has a twelve-hour window to be run in.
+    subject, slot, week_opens, next_kickoff = None, None, None, None
     try:
         game = await asyncio.to_thread(_next_game)
     except LookupError as exc:
-        return JSONResponse({"ran": None, "reason": str(exc)})
-    if game.kickoff_utc is None:
-        return JSONResponse({"ran": None, "reason": "no kickoff time yet"})
-    slot = schedule.due(now, game_id=game.game_id, kickoff=game.kickoff_utc,
-                        runs=schedule.runs(settings.data_dir))
+        game, reason = None, str(exc)
+    else:
+        reason = None
+        if game.kickoff_utc is None:
+            game, reason = None, "no kickoff time yet"
+    if game is not None:
+        subject = game.game_id
+        slot = schedule.due(now, game_id=game.game_id, kickoff=game.kickoff_utc, runs=runs)
+
     if slot is None:
-        return JSONResponse({"ran": None, "game": game.game_id})
+        try:
+            week, week_opens, next_kickoff = await asyncio.to_thread(_next_slate)
+        # Broad on purpose: this runs unattended every fifteen minutes, and a
+        # corpus file that will not read is a reason to do nothing, not to
+        # answer the scheduler with a 500.
+        except Exception as exc:  # noqa: BLE001
+            return JSONResponse({"ran": None, "game": subject,
+                                 "reason": reason or str(exc)})
+        key = schedule.slate_key(week.season, week.week)
+        if week_opens is None:
+            return JSONResponse({"ran": None, "game": subject, "week": key,
+                                 "reason": "the week has no kickoff time yet"})
+        slot = schedule.slate_due(now, key=key, week_opens=week_opens,
+                                  next_kickoff=next_kickoff, runs=runs)
+        if slot is None:
+            return JSONResponse({"ran": None, "game": subject, "week": key,
+                                 "reason": reason})
+        subject = key
     steps = STEPS[slot]
     if _running():
         if slot != schedule.CLOSE:
@@ -268,12 +406,14 @@ async def tick() -> JSONResponse:
         steps = STEPS[slot][:1]
 
     run_id = uuid.uuid4().hex[:12]
-    schedule.record(settings.data_dir, {"run_id": run_id, "game_id": game.game_id,
+    schedule.record(settings.data_dir, {"run_id": run_id, "game_id": subject,
                                         "slot": slot, "status": "started",
                                         "started_at": now.isoformat()})
     job = Job(id=run_id, label=f"{slot} slot")
     JOBS[job.id] = job
-    shuts = next(s.shuts for s in schedule.slots(game.kickoff_utc) if s.name == slot)
+    windows = (schedule.slate_slots(week_opens, next_kickoff) if slot in SLATE_SLOTS
+               else schedule.slots(game.kickoff_utc))
+    shuts = next(s.shuts for s in windows if s.name == slot)
     attempts = 0
     remaining = steps
     while True:
@@ -289,8 +429,8 @@ async def tick() -> JSONResponse:
         "run_id": run_id, "status": "done" if job.status == "done" else "failed",
         "finished_at": datetime.now(timezone.utc).isoformat(), "error": job.error,
         "attempts": attempts, "log": log_path(settings.data_dir, run_id).name,
-        "report": Path(job.output_path).name if job.output_path else None})
-    return JSONResponse({"ran": slot, "game": game.game_id, "status": job.status,
+        "report": _relative_output(job.output_path) or None})
+    return JSONResponse({"ran": slot, "game": subject, "status": job.status,
                          "error": job.error})
 
 
@@ -388,7 +528,7 @@ async def events(job_id: str) -> StreamingResponse:
                 yield f"data: {line}\n\n"
             if job.status != "running":
                 marker = "__DONE__" if job.status == "done" else "__FAILED__"
-                name = Path(job.output_path).name if job.output_path else (job.error or "")
+                name = _relative_output(job.output_path) or (job.error or "")
                 yield f"data: {marker} {name}\n\n"
                 return
             while True:
@@ -423,9 +563,22 @@ async def reports() -> JSONResponse:
     items = []
     for path in sorted(out.glob("*.html"), reverse=True):
         stat = path.stat()
-        items.append({"name": path.name, "size_kb": round(stat.st_size / 1024),
+        items.append({"name": path.name, "kind": "preview",
+                      "label": path.name, "size_kb": round(stat.st_size / 1024),
                       "modified": fmt.stamp(datetime.fromtimestamp(stat.st_mtime,
                                                                    tz=timezone.utc))})
+    # A slate week is one entry, its index, with the games counted: fifteen
+    # rows of pages nobody opens from here would bury the preview's reports.
+    for index in sorted(out.glob("slate/*/index.html"), reverse=True):
+        week = index.parent
+        pages = [p for p in week.glob("*.html") if p.name != "index.html"]
+        stat = index.stat()
+        items.append({
+            "name": f"slate/{week.name}/index.html", "kind": "slate",
+            "label": f"Week {week.name} slate",
+            "games": len(pages),
+            "size_kb": round(sum(p.stat().st_size for p in [index, *pages]) / 1024),
+            "modified": fmt.stamp(datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc))})
     return JSONResponse(items)
 
 
@@ -442,6 +595,36 @@ def unrecovered(runs: list[dict]) -> list[dict]:
              "error": r.get("error"), "log": bool(r.get("log"))} for r in latest.values()]
 
 
+def _slate_status(settings, now: datetime) -> dict | None:
+    """The week the slate covers, its two slots, and what has run for them.
+
+    Cleveland's own game can be a bye or out of the eight-day window while the
+    league plays on, so this is read on its own and the page shows it whether
+    or not there is a preview to show beside it.
+    """
+    from browns_report.report import format as fmt
+
+    try:
+        week, week_opens, next_kickoff = _next_slate()
+    except Exception as exc:  # noqa: BLE001 -- the page says why, and the rest of it still loads
+        return {"week": None, "reason": f"{type(exc).__name__}: {exc}"}
+    key = schedule.slate_key(week.season, week.week)
+    runs = [r for r in schedule.runs(settings.data_dir) if r.get("game_id") == key]
+    return {
+        "week": f"{week.season} week {week.week}", "key": key,
+        "games": len(week.to_project), "played": len(week.finished_ids),
+        "first_kickoff": fmt.kickoff_et(next_kickoff) if next_kickoff else None,
+        "index": f"slate/{week.season}-wk{week.week:02d}/index.html",
+        "slots": [{"name": s.name, "opens": fmt.kickoff_et(s.opens),
+                   "shuts": fmt.kickoff_et(s.shuts), "open_now": s.holds(now),
+                   "runs": [{"status": r.get("status"), "run_id": r.get("run_id"),
+                             "error": r.get("error"), "log": bool(r.get("log"))}
+                            for r in runs if r.get("slot") == s.name]}
+                  for s in (schedule.slate_slots(week_opens, next_kickoff)
+                            if week_opens else [])],
+    }
+
+
 @app.get("/api/status")
 async def status() -> JSONResponse:
     """The next game, its two slots, what has run, and the credit budget."""
@@ -454,11 +637,13 @@ async def status() -> JSONResponse:
     running = _running()
     if running:
         body["running"] = {"job_id": running.id, "label": running.label}
+    body["slate"] = await asyncio.to_thread(_slate_status, settings, now)
     try:
         game = await asyncio.to_thread(_next_game)
     except LookupError as exc:
         body["game"] = None
         body["reason"] = str(exc)
+        body["unrecovered"] = unrecovered(schedule.runs(settings.data_dir))
         return JSONResponse(body)
     body["game"] = {"id": game.game_id, "label": game.label, "week": game.week,
                     "kickoff": fmt.kickoff_et(game.kickoff_utc)}
@@ -492,13 +677,13 @@ def _safe_report(name: str) -> Path:
     return path
 
 
-@app.get("/report/{name}")
+@app.get("/report/{name:path}")
 async def view_report(name: str) -> FileResponse:
     return FileResponse(_safe_report(name), media_type="text/html",
                         headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/share/{name}")
+@app.get("/share/{name:path}")
 async def shared_report(name: str) -> FileResponse:
     """One report, read-only, for someone holding its share link.
 
@@ -510,10 +695,13 @@ async def shared_report(name: str) -> FileResponse:
                         headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/api/share/{name}")
+@app.get("/api/share/{name:path}")
 async def share_link(name: str, request: Request) -> JSONResponse:
     """The link to hand to somebody else, for the page's copy button."""
     report = _safe_report(name)
+    # The path under the output directory, not the bare filename: a slate page
+    # is `slate/2026-wk04/index.html`, and its own name alone names nothing.
+    relative = report.relative_to(_settings().output_dir.resolve()).as_posix()
     token = _settings().access_token
     # Cloud Run ends TLS in front of the app, so the app sees http and a link
     # built from what it sees costs the person a redirect.
@@ -521,11 +709,11 @@ async def share_link(name: str, request: Request) -> JSONResponse:
     base = str(request.base_url)[:-1].replace("http://", f"{scheme}://", 1)
     if not token:
         # With no token the whole app is open, so its ordinary link is the link.
-        return JSONResponse({"url": f"{base}/report/{report.name}"})
-    return JSONResponse({"url": base + share_path(report.name, token)})
+        return JSONResponse({"url": f"{base}/report/{relative}"})
+    return JSONResponse({"url": base + share_path(relative, token)})
 
 
-@app.get("/download/{name}")
+@app.get("/download/{name:path}")
 async def download_report(name: str) -> FileResponse:
     path = _safe_report(name)
     return FileResponse(path, media_type="text/html", filename=path.name)

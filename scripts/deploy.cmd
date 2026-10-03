@@ -1,6 +1,7 @@
 @echo off
 REM Put the Browns report on Cloud Run, with its private data bucket mounted, and
-REM the 15-minute scheduler tick that runs its two scheduled builds.
+REM the 15-minute scheduler tick that runs its scheduled builds: the preview's
+REM Friday evening and closing slots, and the slate's Thursday and Sunday ones.
 REM
 REM Run from anywhere; it moves to the project root. It needs the gcloud CLI
 REM logged in (gcloud auth login), and reads the rest from .env:
@@ -128,6 +129,8 @@ for /f "usebackq delims=" %%U in (`gcloud run services describe "%SERVICE%" --pr
 
 REM ---------------------------------------------------------------- scheduler
 echo Setting the scheduler tick (every 15 minutes, 8am to midnight Eastern) ...
+REM One tick serves both reports: it runs a preview slot if one is due and a
+REM slate slot otherwise, so no second job is needed.
 call gcloud scheduler jobs describe "%JOB%" --project "%PROJECT%" --location "%REGION%" >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
   set "VERB=update"

@@ -96,7 +96,16 @@ def app(tmp_path, monkeypatch):
                                output_dir=tmp_path / "out")
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "2026-09-20_CLE-at-TB.html").write_text("<p>report</p>", encoding="utf-8")
+    week = tmp_path / "out" / "slate" / "2026-wk04"
+    week.mkdir(parents=True)
+    (week / "index.html").write_text("<p>week</p>", encoding="utf-8")
+    (week / "ind-at-was.html").write_text("<p>game</p>", encoding="utf-8")
     monkeypatch.setattr(main, "_settings", lambda: settings)
+    # The tick and the status page both ask what week the slate would build.
+    # Reading that from the corpus would put a download in an offline test, so
+    # every test says what it wants the answer to be.
+    monkeypatch.setattr(main, "_next_slate",
+                        lambda: (_ for _ in ()).throw(LookupError("no slate in this test")))
     main.JOBS.clear()
     return settings, TestClient(main.app)
 
@@ -362,3 +371,143 @@ def test_a_share_link_is_https_when_the_proxy_ended_the_tls(app):
     url = client.get("/api/share/2026-09-20_CLE-at-TB.html",
                      headers={"x-access-token": "tok-123", "x-forwarded-proto": "https"}).json()["url"]
     assert url.startswith("https://")
+
+
+# ---------------------------------------------------------------------------
+# The slate's own slots and pages
+# ---------------------------------------------------------------------------
+
+def test_the_slate_slots_are_thursday_evening_and_sunday_morning():
+    week_opens = _et(2026, 10, 1, 20, 15)   # Thursday night opens the week
+    now = _et(2026, 10, 4, 9, 0)            # a Sunday morning
+    kickoff = _et(2026, 10, 4, 13, 0)
+    by_name = {s.name: s for s in schedule.slate_slots(week_opens, kickoff)}
+    assert by_name[schedule.SLATE_SUNDAY].opens == _et(2026, 10, 4, 8, 0)
+    assert by_name[schedule.SLATE_THURSDAY].opens == _et(2026, 10, 1, 17, 0)
+    # A slot shuts before the first game it would otherwise project in the
+    # future tense while it is being played.
+    assert by_name[schedule.SLATE_SUNDAY].shuts == kickoff - timedelta(minutes=20)
+    assert by_name[schedule.SLATE_SUNDAY].holds(now)
+
+
+def test_thursdays_slot_does_not_reopen_on_sunday():
+    """Both slots of the week are listed, because the page shows the week's
+    whole schedule, but only the one whose window holds now can run: a
+    twelve-hour window is long enough to catch up after an outage and short
+    enough that Thursday's build cannot fire three days late."""
+    week_opens = _et(2026, 10, 1, 20, 15)
+    sunday = _et(2026, 10, 4, 9, 0)
+    slots = schedule.slate_slots(week_opens, _et(2026, 10, 4, 13, 0))
+    open_now = {s.name for s in slots if s.holds(sunday)}
+    assert {s.name for s in slots} == {schedule.SLATE_THURSDAY, schedule.SLATE_SUNDAY}
+    assert open_now == {schedule.SLATE_SUNDAY}
+    due = dict(key="slate:2026-wk04", week_opens=week_opens,
+               next_kickoff=_et(2026, 10, 4, 13, 0))
+    assert schedule.slate_due(sunday, runs=[], **due) == schedule.SLATE_SUNDAY
+    # And once it has run, it does not run again.
+    ran = [{"game_id": "slate:2026-wk04", "slot": schedule.SLATE_SUNDAY, "status": "done"}]
+    assert schedule.slate_due(sunday, runs=ran, **due) is None
+
+
+def test_a_tick_builds_the_slate_when_no_game_slot_is_due(app, monkeypatch):
+    settings, client = app
+    # Cleveland's game is a week away, so neither preview slot is open.
+    game = SimpleNamespace(game_id="2026_05_CLE_X",
+                           kickoff_utc=datetime.now(timezone.utc) + timedelta(days=6))
+    monkeypatch.setattr(main, "_next_game", lambda: game)
+    week = SimpleNamespace(season=2026, week=4, to_project=range(15), finished_ids=("a",))
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(main, "_next_slate",
+                        lambda: (week, now - timedelta(days=2), now + timedelta(hours=3)))
+    # Put "now" inside a slate window by making one open: the slot the app
+    # offers is whichever of Thursday or Sunday the clock is in, so this test
+    # drives the decision through schedule.slate_due rather than the calendar.
+    monkeypatch.setattr(schedule, "slate_due", lambda *a, **k: schedule.SLATE_SUNDAY)
+    monkeypatch.setattr(schedule, "slate_slots", lambda *a, **k: (
+        schedule.Slot(schedule.SLATE_SUNDAY, datetime.now(timezone.utc) - timedelta(hours=1),
+                      datetime.now(timezone.utc) + timedelta(hours=1)),))
+    ran = []
+
+    async def fake_steps(job, steps):
+        ran.append([step[0] for step in steps])
+        job.output_path = str(settings.output_dir / "slate" / "2026-wk04" / "index.html")
+        job.status = "done"
+
+    monkeypatch.setattr(main, "_run_steps", fake_steps)
+    body = client.post("/api/tick", headers={"x-access-token": "tok-123"}).json()
+    assert body["ran"] == schedule.SLATE_SUNDAY
+    assert body["game"] == schedule.slate_key(2026, 4)
+    assert ran == [["slate"]]
+    logged = schedule.runs(settings.data_dir)
+    assert len(logged) == 1 and logged[0]["game_id"] == schedule.slate_key(2026, 4)
+
+
+def test_one_share_link_opens_every_page_of_its_week_and_nothing_else(app):
+    settings, client = app
+    link = client.get("/api/share/slate/2026-wk04/index.html",
+                      headers={"x-access-token": "tok-123"}).json()["url"]
+    path = link.split("://", 1)[1].split("/", 1)[1]
+
+    fresh = TestClient(main.app)
+    opened = fresh.get("/" + path)
+    assert opened.status_code == 200 and opened.text == "<p>week</p>"
+    # The pages link to each other with relative hrefs, which carry no query
+    # string: the cookie the first page set is what carries the grant.
+    nextpage = fresh.get("/share/slate/2026-wk04/ind-at-was.html")
+    assert nextpage.status_code == 200 and nextpage.text == "<p>game</p>"
+
+    # And it is a key to that week alone.
+    assert fresh.get("/report/2026-09-20_CLE-at-TB.html").status_code == 404
+    assert fresh.get("/share/2026-09-20_CLE-at-TB.html").status_code == 404
+    assert fresh.post("/api/slate").status_code == 404
+    assert fresh.get("/").status_code == 404
+
+
+def test_a_weeks_link_does_not_open_another_week(app):
+    _, client = app
+    link = client.get("/api/share/slate/2026-wk04/index.html",
+                      headers={"x-access-token": "tok-123"}).json()["url"]
+    signature = link.split("s=")[1]
+    other = TestClient(main.app).get(f"/share/slate/2026-wk05/index.html?s={signature}")
+    assert other.status_code == 404
+
+
+def test_the_reports_list_names_a_week_once_with_its_games(app):
+    _, client = app
+    rows = client.get("/api/reports", headers={"x-access-token": "tok-123"}).json()
+    kinds = {r["kind"] for r in rows}
+    assert kinds == {"preview", "slate"}
+    week = next(r for r in rows if r["kind"] == "slate")
+    assert week["name"] == "slate/2026-wk04/index.html"
+    assert week["games"] == 1 and "Week" in week["label"]
+
+
+def test_a_friday_build_looks_forward_to_its_own_sunday_not_the_one_just_gone():
+    """The slots belong to the week being built. Anchored on the clock, a
+    Friday's Sunday slot landed on the Sunday before it, which belongs to the
+    week already played, and the status page offered a window five days shut.
+    """
+    week_opens = _et(2026, 10, 1, 20, 15)    # Thursday of week 4
+    slots = {s.name: s for s in schedule.slate_slots(week_opens)}
+    assert slots[schedule.SLATE_SUNDAY].opens == _et(2026, 10, 4, 8, 0)
+    assert slots[schedule.SLATE_THURSDAY].opens == _et(2026, 10, 1, 17, 0)
+    # A week that opens on its Sunday (no Thursday game) keeps the same Sunday.
+    no_thursday = {s.name: s for s in schedule.slate_slots(_et(2026, 11, 8, 13, 0))}
+    assert no_thursday[schedule.SLATE_SUNDAY].opens == _et(2026, 11, 8, 8, 0)
+    assert no_thursday[schedule.SLATE_THURSDAY].opens == _et(2026, 11, 5, 17, 0)
+
+
+def test_a_finished_build_is_named_the_way_a_url_names_it(app):
+    """The page opens what a build wrote. A preview writes into the output
+    directory, where its own filename is the whole name, but a slate writes
+    `slate/2026-wk04/index.html` and the basename alone sent the reader to
+    /report/index.html, which is nothing.
+    """
+    settings, _ = app
+    slate = settings.output_dir / "slate" / "2026-wk04" / "index.html"
+    preview = settings.output_dir / "2026-09-20_CLE-at-TB.html"
+    assert main._relative_output(str(slate)) == "slate/2026-wk04/index.html"
+    assert main._relative_output(str(preview)) == "2026-09-20_CLE-at-TB.html"
+    assert main._relative_output(None) == ""
+    # A path from somewhere else keeps its own name rather than raising.
+    assert main._relative_output("/tmp/elsewhere.html") == "elsewhere.html"

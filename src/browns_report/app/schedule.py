@@ -65,10 +65,14 @@ def slots(kickoff: datetime) -> tuple[Slot, Slot]:
 
 def due(now: datetime, *, game_id: str, kickoff: datetime, runs: list[dict]) -> str | None:
     """The slot to run for this game now, or None."""
-    for slot in slots(kickoff):
+    return _due(now, slots(kickoff), key=game_id, runs=runs)
+
+
+def _due(now: datetime, candidates, *, key: str, runs: list[dict]) -> str | None:
+    for slot in candidates:
         if not slot.holds(now):
             continue
-        mine = [r for r in runs if r["game_id"] == game_id and r["slot"] == slot.name]
+        mine = [r for r in runs if r.get("game_id") == key and r.get("slot") == slot.name]
         if any(r["status"] == "done" for r in mine):
             return None
         if any(r["status"] == "started" and now - _when(r["started_at"]) < STALE_AFTER
@@ -76,6 +80,65 @@ def due(now: datetime, *, game_id: str, kickoff: datetime, runs: list[dict]) -> 
             return None
         return slot.name
     return None
+
+
+# ---------------------------------------------------------------------------
+# The slate report's own slots
+#
+# A Sunday morning build and a Thursday one, as the owner asked. They are not
+# tied to one kickoff the way the preview's slots are, because the slate
+# covers a whole week; they are calendar slots that shut before the first game
+# they would otherwise describe in the future tense while it is being played.
+# Each runs once a week, through the same run log and the same staleness rule.
+# ---------------------------------------------------------------------------
+
+SLATE_THURSDAY = "slate-thursday"
+SLATE_SUNDAY = "slate-sunday"
+SLATE_STARTS = ((SLATE_THURSDAY, time(17, 0), 3), (SLATE_SUNDAY, time(8, 0), 6))
+# Long enough to catch up after an outage, and no longer: a slot that outlived
+# its week would rebuild it on the following Wednesday.
+SLATE_WINDOW = timedelta(hours=12)
+# A build takes about two minutes; this keeps the published week clear of the
+# first kickoff it still projects.
+SLATE_SHUTS_BEFORE = timedelta(minutes=20)
+
+
+def slate_slots(week_opens: datetime, next_kickoff: datetime | None = None) -> tuple[Slot, ...]:
+    """The slate slots of the week whose first game kicks off at `week_opens`.
+
+    Anchored to the week being built, not to the clock. A week is named by its
+    Sunday: the first Sunday on or after its first kickoff, with Thursday
+    three days before it. Anchoring on "the most recent Thursday and Sunday
+    before now" instead put a Friday build's Sunday slot on the Sunday just
+    gone, which belongs to the week before.
+
+    `next_kickoff` is the first game the slate still has to project, which is
+    what a slot shuts before. A week with none left is one the slate declines
+    to build anyway.
+    """
+    local = week_opens.astimezone(EASTERN)
+    sunday = local.date() + timedelta(days=(6 - local.weekday()) % 7)
+    days = {SLATE_SUNDAY: sunday, SLATE_THURSDAY: sunday - timedelta(days=3)}
+    out = []
+    for name, start, _weekday in SLATE_STARTS:
+        opens = datetime.combine(days[name], start, tzinfo=EASTERN).astimezone(timezone.utc)
+        shuts = opens + SLATE_WINDOW
+        if next_kickoff is not None:
+            shuts = min(shuts, next_kickoff - SLATE_SHUTS_BEFORE)
+        if shuts > opens:
+            out.append(Slot(name, opens, shuts))
+    return tuple(out)
+
+
+def slate_key(season: int, week: int) -> str:
+    """What the run log calls a week, where a preview's row names a game."""
+    return f"slate:{season}-wk{week:02d}"
+
+
+def slate_due(now: datetime, *, key: str, week_opens: datetime,
+              next_kickoff: datetime | None, runs: list[dict]) -> str | None:
+    """The slate slot to run now, or None."""
+    return _due(now, slate_slots(week_opens, next_kickoff), key=key, runs=runs)
 
 
 def _when(value) -> datetime:

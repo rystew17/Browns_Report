@@ -70,9 +70,20 @@
   </div>
 
   <div class="card">
+    <h2>This week's slate</h2>
+    <div id="slate" class="empty">Loading…</div>
+    <table id="slate-slots" style="display:none;margin-top:10px">
+      <thead><tr><th>Scheduled build</th><th>Window</th><th>Runs</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted">Every game of the week on a page of its own: the matchup, the whole projection, the posted lines with our own numbers beside them, who is out, and a median for every card player. It builds itself on Thursday evening and again on Sunday morning, and spends no odds credits.</p>
+  </div>
+
+  <div class="card">
     <h2>Build now</h2>
     <button id="go">Build the next game's report</button>
-    <p class="muted">A live build takes a props snapshot only if its window has none yet and the credit budget allows it. Keep this page open while it runs: the connection is what keeps the build alive.</p>
+    <button id="go-slate">Build this week's slate</button>
+    <p class="muted">A live build takes a props snapshot only if its window has none yet and the credit budget allows it. The slate takes none at all. Keep this page open while it runs: the connection is what keeps the build alive.</p>
     <div class="status" id="status"></div>
     <div id="log"></div>
   </div>
@@ -92,6 +103,13 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// A slate page's name carries directories. Encoding the whole thing turns its
+// slashes into %2F, which some proxies refuse outright, so each segment is
+// encoded and the separators are left alone.
+const pathOf = (name) => String(name ?? "").split("/").map(encodeURIComponent).join("/");
+const SLOT_NAMES = {close: "Closing snapshot", evening: "Friday evening",
+                    "slate-thursday": "Thursday evening", "slate-sunday": "Sunday morning"};
+const slotName = (name) => SLOT_NAMES[name] || name;
 
 function setStatus(text, kind) {
   const el = $("status");
@@ -113,17 +131,17 @@ async function loadStatus() {
     body.innerHTML = (data.slots || []).map(s => {
       const runs = s.runs.length
         ? s.runs.map(r => `<span class="pill ${esc(r.status)}">${esc(r.status)}</span> ${esc(r.started)}`
-            + (r.report ? ` · <a href="/report/${encodeURIComponent(r.report)}" target="_blank" rel="noopener">open</a>` : "")
+            + (r.report ? ` · <a href="/report/${pathOf(r.report)}" target="_blank" rel="noopener">open</a>` : "")
             + (r.attempts > 1 ? ` · ${esc(r.attempts)} attempts` : "")
             + (r.rebuild_of ? " · rebuilt" : "")
             + (r.log ? ` · <a href="/api/log/${encodeURIComponent(r.run_id)}" target="_blank" rel="noopener">log</a>` : "")
             + (r.error ? `<div class="muted">${esc(r.error)}</div>` : "")).join("<br>")
         : (s.open_now ? '<span class="pill open">due now</span>' : '<span class="muted">not yet</span>');
-      const name = s.name === "close" ? "Closing snapshot" : "Friday evening";
-      return `<tr><td>${name}</td><td class="muted">${esc(s.opens)} to ${esc(s.shuts)}</td><td>${runs}</td></tr>`;
+      return `<tr><td>${esc(slotName(s.name))}</td><td class="muted">${esc(s.opens)} to ${esc(s.shuts)}</td><td>${runs}</td></tr>`;
     }).join("");
     $("slots").style.display = "";
   }
+  renderSlate(data.slate);
   const failed = data.unrecovered || [];
   $("unrecovered").style.display = failed.length ? "" : "none";
   $("unrecovered-list").innerHTML = failed.map(f =>
@@ -150,26 +168,59 @@ async function loadStatus() {
   if (data.running) follow(data.running.job_id, true);
 }
 
-async function loadReports() {
-  const rows = await (await fetch("/api/reports")).json();
-  const box = $("reports");
-  if (!rows.length) { box.textContent = "No reports yet."; return; }
+function renderSlate(slate) {
+  const box = $("slate");
+  if (!slate || !slate.week) {
+    box.textContent = (slate && slate.reason) || "No week to build.";
+    $("slate-slots").style.display = "none";
+    return;
+  }
   box.className = "";
-  box.innerHTML = "<table><thead><tr><th>Report</th><th>Built</th><th></th></tr></thead><tbody>"
-    + rows.map(r => `<tr><td class="reportname">${esc(r.name)}<div class="muted">${r.size_kb} KB</div></td>
-        <td class="muted">${esc(r.modified)}</td>
-        <td><div class="acts"><a href="/report/${encodeURIComponent(r.name)}" target="_blank" rel="noopener">Open</a>
-        <a href="/download/${encodeURIComponent(r.name)}" download>Download</a>
-        <button class="share" data-name="${esc(r.name)}">Copy share link</button></div></td></tr>`).join("")
-    + "</tbody></table>";
+  const played = slate.played ? ` · ${slate.played} already played` : "";
+  box.innerHTML = `<div class="game">${esc(slate.week)}</div>
+    <div class="muted">${esc(slate.games)} game${slate.games === 1 ? "" : "s"} to project${esc(played)}`
+    + (slate.first_kickoff ? ` · first kickoff ${esc(slate.first_kickoff)}` : "") + `</div>
+    <div class="acts" style="margin-top:8px">
+      <a href="/report/${pathOf(slate.index)}" target="_blank" rel="noopener">Open the week</a>
+      <button class="share" data-name="${esc(slate.index)}">Copy share link</button></div>`;
+  const body = $("slate-slots").querySelector("tbody");
+  body.innerHTML = (slate.slots || []).map(s => {
+    const runs = s.runs.length
+      ? s.runs.map(r => `<span class="pill ${esc(r.status)}">${esc(r.status)}</span>`
+          + (r.log ? ` · <a href="/api/log/${encodeURIComponent(r.run_id)}" target="_blank" rel="noopener">log</a>` : "")
+          + (r.error ? `<div class="muted">${esc(r.error)}</div>` : "")).join("<br>")
+      : (s.open_now ? '<span class="pill open">due now</span>' : '<span class="muted">not yet</span>');
+    return `<tr><td>${esc(slotName(s.name))}</td><td class="muted">${esc(s.opens)} to ${esc(s.shuts)}</td><td>${runs}</td></tr>`;
+  }).join("");
+  $("slate-slots").style.display = "";
+  wireShareButtons();
+}
+
+function wireShareButtons() {
   document.querySelectorAll("button.share").forEach(b => b.onclick = async () => {
-    const res = await fetch(`/api/share/${encodeURIComponent(b.dataset.name)}`);
+    const res = await fetch(`/api/share/${pathOf(b.dataset.name)}`);
     const body = await res.json();
     if (!body.url) { setStatus("Could not make a share link.", "err"); return; }
     try { await navigator.clipboard.writeText(body.url); b.textContent = "Link copied"; }
     catch (err) { window.prompt("Share this link:", body.url); }
     setTimeout(() => { b.textContent = "Copy share link"; }, 4000);
   });
+}
+
+async function loadReports() {
+  const rows = await (await fetch("/api/reports")).json();
+  const box = $("reports");
+  if (!rows.length) { box.textContent = "No reports yet."; return; }
+  box.className = "";
+  box.innerHTML = "<table><thead><tr><th>Report</th><th>Built</th><th></th></tr></thead><tbody>"
+    + rows.map(r => `<tr><td class="reportname">${esc(r.label || r.name)}<div class="muted">${r.size_kb} KB`
+        + (r.kind === "slate" ? ` · ${esc(r.games)} games` : "") + `</div></td>
+        <td class="muted">${esc(r.modified)}</td>
+        <td><div class="acts"><a href="/report/${pathOf(r.name)}" target="_blank" rel="noopener">Open</a>
+        <a href="/download/${pathOf(r.name)}" download>Download</a>
+        <button class="share" data-name="${esc(r.name)}">Copy share link</button></div></td></tr>`).join("")
+    + "</tbody></table>";
+  wireShareButtons();
 }
 
 let following = null;
@@ -192,7 +243,7 @@ function follow(jobId, attached) {
       const name = line.slice(9).trim();
       setStatus("Report ready.", "done");
       loadReports(); loadStatus();
-      window.open(`/report/${encodeURIComponent(name)}`, "_blank", "noopener");
+      window.open(`/report/${pathOf(name)}`, "_blank", "noopener");
       return;
     }
     if (line.startsWith("__FAILED__")) {
@@ -218,13 +269,16 @@ function follow(jobId, attached) {
   };
 }
 
-$("go").onclick = async () => {
-  $("go").disabled = true;
-  const res = await fetch("/api/generate", {method: "POST"});
+async function start(button, url) {
+  button.disabled = true;
+  const res = await fetch(url, {method: "POST"});
   const body = await res.json();
-  if (!body.job_id) { $("go").disabled = false; setStatus(body.error || "Could not start a build.", "err"); return; }
+  if (!body.job_id) { button.disabled = false; setStatus(body.error || "Could not start a build.", "err"); return; }
   follow(body.job_id, res.status === 409);
-};
+}
+
+$("go").onclick = () => start($("go"), "/api/generate");
+$("go-slate").onclick = () => start($("go-slate"), "/api/slate");
 
 loadStatus();
 loadReports();
