@@ -1314,3 +1314,65 @@ overflow; the rebuilt preview still has zero of 85 scrolling.
 Stage 5 of the handoff's build order: the Sunday and Thursday slots in
 `app/schedule.py`, the app's own link to the slate index, share links and run
 logs. The build and the pages are done and committed; nothing is deployed.
+
+## The slate deployed (2026-10-03)
+
+Live on the same service as the preview, `browns-report` in `ham-and-frank-67`,
+at `https://browns-report-7my4623nmq-uc.a.run.app`, token-gated as before.
+Nothing new was provisioned: same container, same private bucket, same
+scheduler job.
+
+### How it runs
+
+* **One tick serves both reports.** `/api/tick` runs a preview slot if one is
+  due and a slate slot otherwise, so Cloud Scheduler still has a single job at
+  `*/15 8-23 * * *` Eastern.
+* **The slate's slots are Thursday 17:00 and Sunday 08:00 Eastern**, each open
+  twelve hours and each shutting twenty minutes before the first game it still
+  has to project. A London week shortens Sunday's window to 8:00-9:10, which
+  still holds four ticks and a build that takes under three minutes.
+* **Slots are anchored to the week being built, not to the clock.** A week is
+  named by its Sunday, with Thursday three days before it. Anchoring on "the
+  most recent Thursday and Sunday" put a Friday build's Sunday window on the
+  Sunday already played, five days shut.
+* The page carries a slate card (week, games, both slots, open and share) and
+  a **Build this week's slate** button beside the preview's.
+
+### Measured on the deployed service, 2026-10-03
+
+* A slate build started from the page: **159 seconds** for 15 games, snapshots
+  and all, writing `/gcs/out/slate/2026-wk04/`.
+* Memory, measured locally on the same work: **0.87 GiB** against the
+  container's 4 GiB.
+* Credits spent: **none**. The slate asks no odds API for anything.
+
+### Sharing a week
+
+A week is shared whole, not page by page: one game's link would be useless,
+since its first link is back to the index and the index's links are to the
+other fourteen. The signature covers the week, and the first page sets a
+cookie scoped to `/share/slate/<week>/`, because the pages link to each other
+with relative hrefs and a relative href carries no query string.
+
+Checked against production from a session holding nothing else: the link opens
+the index (15 games linked) and a game page through a relative click, while
+the app itself, a preview report, another week, `/api/status`, `/api/tick` and
+the build button all answer 404.
+
+### Traps this stage paid for
+
+* A finished build published only its filename, so the slate's
+  `slate/2026-wk04/index.html` sent the reader to `/report/index.html`.
+  `_relative_output` names a report the way a URL does.
+* The app's own tests reached the real corpus through the new status call,
+  which is a download inside an offline suite. Every app test now says what
+  week it wants; the file runs in 0.9s rather than 3.7s.
+* `{name}` in a route does not match a slash: the report, share, download and
+  api/share routes take `{name:path}`, and the page encodes each path segment
+  rather than the whole name, because `%2F` is refused by some front ends.
+
+### Still open
+
+Nothing in the build order. The model work the earlier handoff left
+pre-registered (availability, a shared per-game factor in the simulation, the
+quarterback serving mismatch) is the next thing worth doing.
