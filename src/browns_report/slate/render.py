@@ -105,8 +105,13 @@ def index_rows(build) -> list[dict]:
     out = []
     for row in build.slate.games.itertuples():
         page = pages.get(row.game_id)
+        # Finished *as of this build's cutoff*, not finished by now. The
+        # schedule carries a score the moment a game ends, so reading it
+        # directly put Sunday's results on a report rebuilt as of Saturday
+        # morning, which is the one thing a rebuild may never do.
         scores = (getattr(row, "away_score", None), getattr(row, "home_score", None))
-        played = all(score == score and score is not None for score in scores)
+        played = (row.game_id in build.slate.finished_ids
+                  and all(score == score and score is not None for score in scores))
         entry = {
             "game_id": row.game_id, "away": row.away_team, "home": row.home_team,
             "kickoff": row.kickoff_utc, "projected": page is not None,

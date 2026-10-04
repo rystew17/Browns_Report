@@ -16,15 +16,17 @@
 {%- if short != label %}<span class="wide-only">{{ label }}</span><span class="narrow-only-inline">{{ short }}</span>{% else %}{{ label }}{% endif -%}
 {%- endmacro %}
 
-<header>
-  <p class="eyebrow">Slate Report · {{ build.season }}</p>
-  <h1>Week {{ build.week }}</h1>
-  <div class="meta">
-    <span><b>{{ rows|length }} game{{ '' if rows|length == 1 else 's' }}</b></span>
-    <span>Data as of {{ build.as_of|stamp }} ET</span>
-    <span>Run {{ build.run_id }}</span>
+<header class="mast">
+  <p class="eyebrow">Slate Report</p>
+  <div class="mast-line">
+    <h1>Week&nbsp;{{ build.week }}</h1>
+    <span class="season">{{ build.season }}</span>
+    <span class="count">{{ rows|length }} games</span>
   </div>
-  <p class="sub">One page per game: the matchup, the whole projection, the posted lines and our own numbers beside them, who is out, and a median for every card player. The model is fitted on results and quarterbacks and has never read a line. Held out, it trails the closing line, so nothing here is advice.</p>
+  <div class="meta">
+    <span>{{ build.as_of|stamp }} ET</span>
+    <span class="runid">{{ build.run_id }}</span>
+  </div>
 </header>
 
 <div class="scroll pane">
@@ -72,24 +74,12 @@
   </tbody>
 </table>
 </div>
-<p class="phone-only">Swipe the table sideways for the totals and the disagreement. The game and the headings stay put.</p>
-<p class="sub">A gap between the model and the line is a disagreement, not an edge: bucketed by its size, the result landed on the model's side 47% to 54% of the time held out, and never past the 52.4% a standard price needs. Each page carries that record.</p>
-
-{% if build.skipped %}
-<h3>Not on the slate</h3>
-<ul class="warn">
-  {% for game_id, why in build.skipped.items() %}<li>{{ game_id }}: {{ why }}</li>{% endfor %}
-</ul>
-{% endif %}
 
 {% if build.warnings %}
 <h3>Warnings from this build</h3>
 <ul class="warn">{% for warning in build.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
 {% endif %}
 
-<footer>
-  <p>Not gambling advice. Built {{ generated }}{% if git_sha %} · code {{ git_sha }}{% endif %}.</p>
-</footer>
 </div>
 </body>
 </html>

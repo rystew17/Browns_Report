@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slate Report · three design options</title>
+<style>
+  :root{
+    color-scheme: light;
+    --bg:#f6f4f1; --panel:#efebe6; --box:#fff; --border:#e2dcd4; --border-hi:#cbc1b4;
+    --ink:#1d160f; --muted:#5f554b; --faint:#6b6156; --accent:#311d00; --accent-2:#d9480f;
+    /* the report's own rank scale: red good, blue bad, never green/red */
+    --good:#d22d49; --bad:#325aa8; --good-bg:#f7d9d3; --bad-bg:#dce6f3;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    /* real team colours, from nflverse teams_colors_logos */
+    --kc:#E31837; --kc2:#FFB612; --lv:#000000; --lv2:#A5ACAF;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px 72px}
+  .intro{padding:24px 0 8px}
+  .intro h1{font-size:1.4rem;margin:0 0 6px;letter-spacing:-.02em}
+  .intro p{color:var(--muted);font-size:.9rem;margin:0 0 4px;max-width:60ch}
+  .opt{margin:40px 0 0;border-top:2px solid var(--accent);padding-top:10px}
+  .opt > h2{font:700 .72rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-2);margin:0 0 4px}
+  .opt > .what{color:var(--muted);font-size:.84rem;margin:0 0 16px}
+
+  /* ============================ A. EDITORIAL ============================ */
+  .a{background:var(--box);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .a .bar{height:6px;display:flex}
+  .a .bar i{flex:1}
+  .a .inner{padding:20px 18px}
+  .a .eyebrow{font:600 .64rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .a .teams{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+  .a .teams img{width:42px;height:42px;object-fit:contain}
+  .a .at{color:var(--muted);font-size:.8rem;font-weight:600}
+  .a h3{margin:0;font-size:1.45rem;letter-spacing:-.025em;line-height:1.12}
+  .a .when{color:var(--muted);font-size:.82rem;margin-top:6px}
+  .a .nums{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 18px;margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+  .a .k{display:block;font:600 .62rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .a .v{display:block;margin-top:5px;font-size:1.3rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .a .v small{font-weight:500;font-size:.78rem;color:var(--muted)}
+  .a .edge{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+  .a .edge h4{margin:0 0 10px;font:600 .62rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .a .erow{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:.88rem}
+  .a .erow .lab{flex:1}
+  .a .erow .track{width:40%;height:9px;background:var(--panel);border-radius:5px;overflow:hidden;position:relative}
+  .a .erow .fill{position:absolute;top:0;bottom:0;border-radius:5px}
+  .a .erow .amt{width:4.6rem;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+
+  /* ============================ B. SCOREBOARD =========================== */
+  .b{border-radius:12px;overflow:hidden;border:1px solid var(--border)}
+  .b .head{background:linear-gradient(100deg,var(--kc) 0%,var(--kc) 48%,var(--lv) 52%,var(--lv) 100%);padding:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;color:#fff}
+  .b .side{padding:18px 14px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  .b .side img{width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
+  .b .side .ab{font:800 1.05rem/1 var(--sans);letter-spacing:.04em}
+  .b .side .rec{font-size:.74rem;opacity:.85}
+  .b .vs{font:700 .68rem/1 var(--mono);letter-spacing:.12em;opacity:.8;padding:0 6px}
+  .b .when{background:#1a1613;color:#e7e0d8;font-size:.76rem;text-align:center;padding:7px 10px;letter-spacing:.02em}
+  .b .body{background:var(--box);padding:16px 16px 18px}
+  .b .line{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--border)}
+  .b .line:last-child{border-bottom:0}
+  .b .line .k{font:600 .64rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .b .line .v{font-size:1.1rem;font-weight:750;font-variant-numeric:tabular-nums}
+  .b .line .v small{font-weight:500;color:var(--muted);font-size:.78rem}
+  .b .hero{margin:4px 0 14px;padding:14px;border-radius:10px;background:var(--panel);border-left:4px solid var(--kc)}
+  .b .hero .k{font:600 .62rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .b .hero .v{display:block;margin-top:6px;font-size:1.02rem;font-weight:700;line-height:1.35}
+  .b .hero .v b{color:var(--kc)}
+
+  /* ============================== C. CARDS ============================== */
+  .c .card{background:var(--box);border:1px solid var(--border);border-left:5px solid var(--border-hi);border-radius:10px;padding:14px 16px;margin:10px 0}
+  .c .card.kc{border-left-color:var(--kc)}
+  .c .card.lv{border-left-color:var(--lv)}
+  .c .card h4{margin:0 0 2px;font-size:.96rem;letter-spacing:-.01em}
+  .c .card .why{color:var(--muted);font-size:.82rem;margin:0}
+  .c .card .big{float:right;margin-left:14px;font-size:1.5rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .c .card .big.kc{color:var(--kc)}
+  .c .card .big.lv{color:#111}
+  .c .chead{display:flex;align-items:center;gap:12px;background:var(--box);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+  .c .chead img{width:38px;height:38px;object-fit:contain}
+  .c .chead .mid{flex:1;min-width:0}
+  .c .chead .t{font-weight:750;font-size:1rem;letter-spacing:-.01em}
+  .c .chead .s{color:var(--muted);font-size:.78rem}
+  .c .chead .sc{font-size:1.25rem;font-weight:800;font-variant-numeric:tabular-nums}
+  .c .strip{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}
+  .c .pill{border:1px solid var(--border);border-radius:999px;padding:5px 11px;font-size:.8rem;background:var(--box)}
+  .c .pill b{font-variant-numeric:tabular-nums}
+  .c .pill.hot{background:var(--good-bg);border-color:#edc3bb}
+  .c .pill.cold{background:var(--bad-bg);border-color:#c3d2e8}
+
+  .note{margin:14px 0 0;font-size:.8rem;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="intro">
+  <h1>Three looks for the same game</h1>
+  <p>Same real figures throughout (KC at LV, week 4), same data, three visual treatments. No explanation boxes in any of them: the numbers that matter are made large or coloured instead of described.</p>
+  <p>Logos and colours are nflverse's <code>teams_colors_logos</code>, the same source the rest of the report reads.</p>
+</div>
+
+<!-- ------------------------------- A ------------------------------- -->
+<section class="opt">
+  <h2>Option A · Editorial</h2>
+  <p class="what">Typographic and quiet. Team colour is a hairline at the top and nothing else; logos small. The figures carry the page, and the two matchups that decide the game are drawn as bars rather than written out.</p>
+
+  <div class="a">
+    <div class="bar"><i style="background:var(--lv)"></i><i style="background:var(--kc)"></i></div>
+    <div class="inner">
+      <p class="eyebrow">Week 4 · Divisional</p>
+      <div class="teams">
+        <img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt="">
+        <span class="at">at</span>
+        <img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt="">
+      </div>
+      <h3>Kansas City at Las Vegas</h3>
+      <div class="when">Sun Oct 4 · 4:25 PM ET · Allegiant Stadium</div>
+
+      <div class="nums">
+        <div><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+        <div><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+        <div><span class="k">LV win</span><span class="v">45%</span></div>
+        <div><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      </div>
+
+      <div class="edge">
+        <h4>What decides it</h4>
+        <div class="erow"><span class="lab">KC red zone v LV defense</span>
+          <span class="track"><i class="fill" style="left:0;width:82%;background:var(--kc)"></i></span>
+          <span class="amt">+10.2 pts</span></div>
+        <div class="erow"><span class="lab">LV pass rush v KC protection</span>
+          <span class="track"><i class="fill" style="left:0;width:25%;background:#111"></i></span>
+          <span class="amt">−3.1 pts</span></div>
+        <div class="erow"><span class="lab">KC third down</span>
+          <span class="track"><i class="fill" style="left:0;width:36%;background:var(--kc)"></i></span>
+          <span class="amt">+4.5 pts</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ------------------------------- B ------------------------------- -->
+<section class="opt">
+  <h2>Option B · Scoreboard</h2>
+  <p class="what">Broadcast feel. A split header in both clubs' colours with the logos large, a dark kickoff bar, then the numbers as a tight list. One highlighted line carries the single most decisive figure.</p>
+
+  <div class="b">
+    <div class="head">
+      <div class="side">
+        <img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt="">
+        <span class="ab">KC</span><span class="rec">3-0 · away</span>
+      </div>
+      <div class="vs">AT</div>
+      <div class="side">
+        <img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt="">
+        <span class="ab">LV</span><span class="rec">3-0 · home</span>
+      </div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM · DOME</div>
+    <div class="body">
+      <div class="hero">
+        <span class="k">What decides it</span>
+        <span class="v">Kansas City scores touchdowns on <b>59.8%</b> of red-zone trips; Las Vegas allows them on <b>70.1%</b>. Worth about <b>10.2 points a game</b> to Kansas City.</span>
+      </div>
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>market 47.5</small></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ------------------------------- C ------------------------------- -->
+<section class="opt">
+  <h2>Option C · Cards</h2>
+  <p class="what">Everything is a card with a team-coloured edge, and each one leads with its number. Closest to the current report's bones, so the least work to adopt; the colour says whose edge it is.</p>
+
+  <div class="c">
+    <div class="chead">
+      <img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt="">
+      <div class="mid"><div class="t">Kansas City at Las Vegas</div><div class="s">Sun Oct 4 · 4:25 PM ET · week 4</div></div>
+      <img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt="">
+    </div>
+    <div class="strip">
+      <span class="pill"><b>KC by 1.7</b> model</span>
+      <span class="pill"><b>KC by 4.5</b> market</span>
+      <span class="pill"><b>45%</b> LV win</span>
+      <span class="pill"><b>47</b> total</span>
+    </div>
+
+    <div class="card kc"><span class="big kc">+10.2</span>
+      <h4>Red zone</h4><p class="why">KC scores on 59.8% of trips (16th); LV allows 70.1% (26th)</p></div>
+    <div class="card lv"><span class="big lv">−3.1</span>
+      <h4>Pass rush v protection</h4><p class="why">LV gets there on 19.5% (2nd); KC allows 13.3% (10th)</p></div>
+    <div class="card kc"><span class="big kc">+4.5</span>
+      <h4>Third down</h4><p class="why">KC converts 43.9% (9th); LV allows 41.4% (19th)</p></div>
+
+    <div class="strip">
+      <span class="pill hot"><b>3rd</b> KC total yards</span>
+      <span class="pill hot"><b>4th</b> KC points allowed</span>
+      <span class="pill cold"><b>26th</b> LV red zone defense</span>
+      <span class="pill cold"><b>24th</b> LV total yards</span>
+    </div>
+  </div>
+</section>
+
+<p class="note">The rank colours stay red-is-good / blue-is-bad everywhere, as now. Team colour is only ever identity, never a judgement, so a club's own red can never be mistaken for a good rank.</p>
+
+</div>
+</body>
+</html>

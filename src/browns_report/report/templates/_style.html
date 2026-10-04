@@ -48,6 +48,25 @@
   h1 { margin:0; font-size:clamp(1.5rem,4.6vw,2.2rem); letter-spacing:-.025em; line-height:1.08; text-wrap:balance; }
   .meta { display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-4); margin-top:var(--sp-3); font-size:.8rem; color:var(--muted); }
   .meta b { color:var(--ink); font-weight:650; }
+  .meta .runid { font-family:var(--mono); font-size:.72rem; letter-spacing:.04em; }
+
+  /* The week's own masthead: the number is the page's subject, so it is the
+     page's largest thing, with the season and the count set against it. */
+  .mast .mast-line { display:flex; align-items:baseline; gap:var(--sp-3); flex-wrap:wrap; }
+  .mast h1 { font-size:clamp(2.1rem,10vw,3.1rem); }
+  .mast .season { font:700 .95rem/1 var(--mono); letter-spacing:.14em; color:var(--muted); }
+  .mast .count { margin-left:auto; font-weight:650; font-size:.95rem; }
+
+  /* A game's four figures, set as a strip rather than said in a sentence. */
+  .headline { display:grid; grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));
+    gap:var(--sp-3) var(--sp-4); margin-top:var(--sp-4); padding-top:var(--sp-3);
+    border-top:1px solid var(--border); }
+  .headline .k { display:block; font:600 .64rem/1 var(--mono); letter-spacing:.1em;
+    text-transform:uppercase; color:var(--muted); }
+  .headline .v { display:block; margin-top:.3rem; font-size:1.15rem; font-weight:700;
+    letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
+  .headline .against { font-weight:500; font-size:.82rem; color:var(--muted); }
+  .statline { font-size:.86rem; margin:var(--sp-3) 0 0; }
 
   /* ---------- tabs ---------- */
   .navwrap { position:sticky; top:0; z-index:30; background:var(--bg); border-bottom:2px solid var(--border); margin:var(--sp-4) 0; }
@@ -329,15 +348,11 @@
   details.sec[open] > summary { border-bottom:1px solid var(--border); }
   details.sec > summary:hover { background:var(--panel); }
   details.sec > summary:focus-visible { outline:2px solid var(--accent-2); outline-offset:-2px; }
-  details.sec > summary .hint { font-weight:400; font-size:.78rem; color:var(--muted); text-align:right; }
   details.sec > .body { padding:var(--sp-3) var(--sp-4) var(--sp-4); }
   details.sec > .body > h3:first-child { margin-top:0; }
   ul.warn { font-size:.8rem; color:var(--muted); padding-left:1.1rem; margin:var(--sp-2) 0; }
   ul.warn li { margin:.15rem 0; }
   @media (max-width:900px) {
-    /* The hint doubles the height of every summary on a narrow screen, and
-       the title already says what the section holds. */
-    details.sec > summary .hint { display:none; }
     details.sec > summary { padding:var(--sp-3); }
     details.sec > .body { padding:var(--sp-3) var(--sp-2) var(--sp-3); }
   }
@@ -361,6 +376,8 @@
     .phone-only { display:block; margin:var(--sp-1) 0 var(--sp-3); font-size:.76rem;
       color:var(--faint); }
     small.sublabel.clubnames { display:none; }
+    /* Four figures read as a block of four, not as three and a stray. */
+    .headline { grid-template-columns:repeat(2,1fr); }
     /* The pinned column has to hold the matchup on one line: it is the only
        thing on screen telling you which row the figures belong to. */
     .scroll table.slate-index td.l.metric { max-width:none; min-width:6.4rem; }

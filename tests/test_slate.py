@@ -246,3 +246,23 @@ def test_a_candidate_in_a_slate_has_to_name_its_game():
     with pytest.raises(ValueError, match="does not name which game"):
         players.feature_frame(pd.DataFrame(), pd.DataFrame(), targets=games,
                               candidates=[players.Candidate("p", "Player", "T0", "WR")])
+
+
+def test_a_rebuild_never_prints_a_result_it_could_not_have_known():
+    """The schedule carries a score the moment a game ends, so a report built
+    as of Saturday must not print Sunday's results. Reading the score column
+    directly did exactly that: every game of the week came back as played."""
+    from types import SimpleNamespace
+
+    from browns_report.slate import render as slate_render
+
+    schedule = _schedule([
+        (2026, 4, "2026-10-01", "20:15", "CLE", "PIT", 27, 24),   # played, before the cutoff
+        (2026, 4, "2026-10-04", "13:00", "WAS", "IND", 13, 30),   # played, after it
+    ])
+    slate = select.find_slate(schedule, as_of=datetime(2026, 10, 3, 12, tzinfo=timezone.utc))
+    build = SimpleNamespace(slate=slate, games=[], skipped={}, season=2026, week=4,
+                            run_id="r", as_of=slate.games["kickoff_utc"].iloc[0])
+    notes = {r["game_id"]: r["note"] for r in slate_render.index_rows(build)}
+    assert notes["2026_04_PIT_CLE"] == "PIT 24, CLE 27"
+    assert "30" not in notes["2026_04_IND_WAS"], "Sunday's result reached a Saturday build"

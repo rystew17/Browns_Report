@@ -37,13 +37,11 @@
 {%- if short != label %}<span class="wide-only">{{ label }}</span><span class="narrow-only-inline">{{ short }}</span>{% else %}{{ label }}{% endif -%}
 {%- endmacro %}
 
-{% macro narrow_note(what) %}<p class="sub narrow-only">{{ what }} on a wider screen.</p>{% endmacro %}
-
 {#- A collapsible section. Every one carries an id, so a link can open the
     page at it, and `open` so a reader who prints the page sees everything. -#}
-{% macro section(id, title, hint='', open=false) %}
+{% macro section(id, title, open=false) %}
 <details class="sec" id="{{ id }}"{% if open %} open{% endif %}>
-  <summary><span>{{ title }}</span>{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</summary>
+  <summary>{{ title }}</summary>
   <div class="body">
 {% endmacro %}
 {% macro endsection() %}
@@ -62,11 +60,16 @@
     <span>Data as of {{ bundle.as_of|stamp }} ET</span>
   </div>
   {% if p %}
-  <p class="sub"><b>The model:</b> {{ p.favorite }} by {{ '%.1f'|format(p.spread) }}, {{ fmtv(p.confidence, 'pct0') }} to win, {{ '%.0f'|format(p.total) }} points{% if p.market_margin is not none %} · <b>the market:</b> {{ p.home if p.market_margin >= 0 else p.away }} by {{ '%.1f'|format(p.market_margin|abs) }}{% if p.market_total is not none %}, {{ '%g'|format(p.market_total) }} points{% endif %}{% endif %}.</p>
+  <div class="headline">
+    <div><span class="k">Model</span><span class="v">{{ p.favorite }} by {{ '%.1f'|format(p.spread) }}</span></div>
+    <div><span class="k">Market</span><span class="v">{% if p.market_margin is not none %}{{ p.home if p.market_margin >= 0 else p.away }} by {{ '%.1f'|format(p.market_margin|abs) }}{% else %}–{% endif %}</span></div>
+    <div><span class="k">{{ p.home }} win</span><span class="v">{{ fmtv(p.win_probability, 'pct0') }}</span></div>
+    <div><span class="k">Total</span><span class="v">{{ '%.0f'|format(p.total) }}{% if p.market_total is not none %} <span class="against">v {{ '%g'|format(p.market_total) }}</span>{% endif %}</span></div>
+  </div>
   {% endif %}
 </header>
 
-{{ section('s-game', 'The game', 'records, form and what decides it', open=true) }}
+{{ section('s-game', 'The game', open=true) }}
   {{ read([(none, game_note)], label='The game') }}
   <div class="strip">
     {% for abbr in teams %}
@@ -76,11 +79,11 @@
       <div class="rec">{{ rec.label if rec else '0-0' }}</div>
       <dl>
         {% if rec %}
-        <dt>Points for–against</dt><dd>{{ rec.points_for }}–{{ rec.points_against }} ({{ rec.point_differential|signed(0) }})</dd>
-        <dt>Pythagorean wins</dt><dd>{{ fmtv(rec.expected_wins, 'number') }} (luck {{ fmtv(rec.luck, 'signed') }})</dd>
+        <dt>Points for–against</span><span class="v">{{ rec.points_for }}–{{ rec.points_against }} ({{ rec.point_differential|signed(0) }})</dd>
+        <dt>Pythagorean wins</span><span class="v">{{ fmtv(rec.expected_wins, 'number') }} (luck {{ fmtv(rec.luck, 'signed') }})</dd>
         {% endif %}
         {% if prior %}
-        <dt>{{ last_year }} record</dt><dd>{{ prior.label }}, {{ prior.points_for }}–{{ prior.points_against }}</dd>
+        <dt>{{ last_year }} record</span><span class="v">{{ prior.label }}, {{ prior.points_for }}–{{ prior.points_against }}</dd>
         {% endif %}
         {% for row in summary %}
         {% set c = row.cells[('blend', abbr)] %}
@@ -92,12 +95,10 @@
     </div>
     {% endfor %}
   </div>
-  <p class="note">Figures lead with a <b>weighted</b> blend: mainly {{ this_year }}, supplemented by {{ last_year }} while the season is young, with each season's rate first pulled toward league average by how little supports it.</p>
 {{ endsection() }}
 
-{{ section('s-proj', 'The projection', 'model and market, drivers, key numbers', open=true) }}
+{{ section('s-proj', 'The projection', open=true) }}
   {% if p %}
-  <p class="sub">An independent projection from results and quarterbacks, walked forward through every game since 1999. The market is never an input; it is the bar. Held out on seasons the model never saw, it has not beaten the closing line, and this page says so wherever it matters.</p>
   {{ read([(none, projection_note)], label='The projection') }}
 
   <h3>Model and market</h3>
@@ -157,9 +158,8 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-market', 'The posted lines', 'spread, moneyline and total, with our own numbers beside them', open=true) }}
+{{ section('s-market', 'The posted lines', open=true) }}
   {% if market %}
-  <p class="sub">The lines as the book posts them, with the book's own belief once its margin is removed, and our probability beside it. Nothing here is advice and no bet is suggested: held out, the model trails the closing line, so a gap between the two is a disagreement rather than an edge.</p>
   <div class="scroll">
     <table class="bet tight">
       <thead><tr>
@@ -181,13 +181,12 @@
       </tbody>
     </table>
   </div>
-  <p class="sub">Cover and over probabilities come from {{ 'a possession simulation of this game, recentred on the projection' if d and d.priced_by == 'simulation' else 'the margin distribution' }}. Both score worse than a coin flip at the closing line, which is on the record below.</p>
   {% else %}
   <p class="sub">No lines are posted for this game yet.</p>
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-units', 'Unit matchups', 'where one side meets the other, and what the gap is worth') }}
+{{ section('s-units', 'Unit matchups') }}
   {% for offense, defense in [(away, home), (home, away)] %}
   <h3><span class="{{ tcls(offense) }}">{{ club_name(offense) }} offense</span> against the <span class="{{ tcls(defense) }}">{{ club_name(defense) }} defense</span></h3>
   {{ read([(none, unit_story[offense])], label='The matchup') }}
@@ -226,14 +225,13 @@
   </table>
   </div>
   {% endfor %}
-  {{ narrow_note('The league average and the expected figure show') }}
   <h3>Special teams</h3>
-  <p class="sub"><span class="{{ tcls(away) }}">{{ away }}</span> {{ fmtv(st_edge.values[away], 'epa2') }} points per game over league average ({{ st_edge.ranks[away]|ordinal if st_edge.ranks[away] else '–' }}) ·
+  <p class="statline"><span class="{{ tcls(away) }}">{{ away }}</span> {{ fmtv(st_edge.values[away], 'epa2') }} points per game over league average ({{ st_edge.ranks[away]|ordinal if st_edge.ranks[away] else '–' }}) ·
     <span class="{{ tcls(home) }}">{{ home }}</span> {{ fmtv(st_edge.values[home], 'epa2') }} ({{ st_edge.ranks[home]|ordinal if st_edge.ranks[home] else '–' }}) ·
     {% if st_edge.edge_team %}edge <b>{{ st_edge.edge_team }}</b>, worth {{ fmtv(st_edge.difference|abs, 'number') }} points a game{% elif st_edge.difference is not none %}even{% else %}not enough data{% endif %}.</p>
 {{ endsection() }}
 
-{{ section('s-stats', 'Team stats', 'the counting figures both clubs are ranked on') }}
+{{ section('s-stats', 'Team stats') }}
   <div class="scroll">
   <table class="tight">
     <thead>
@@ -260,10 +258,9 @@
     </tbody>
   </table>
   </div>
-  {{ narrow_note('This season on its own shows') }}
 {{ endsection() }}
 
-{{ section('s-health', 'Who is out', 'availability per unit, and the snaps at risk') }}
+{{ section('s-health', 'Who is out') }}
   {{ read([(none, health_story)], label='The health') }}
   <div class="scroll">
     <table class="tight">
@@ -292,15 +289,12 @@
       </tbody>
     </table>
   </div>
-  {{ narrow_note('Who is missing shows') }}
-  <p class="sub">A unit's availability weights every player by the share of his unit's snaps he takes and by how often a player with his designation actually plays, measured from the previous seasons' injury reports joined to snap counts.</p>
 {{ endsection() }}
 
-{{ section('s-players', 'Player estimates', 'medians and ranges, not prices') }}
+{{ section('s-players', 'Player estimates') }}
   {% if data.player_projections %}
   {% macro whole(v) %}{{ ('%.0f'|format(v|round + 0))|replace('-', '−') }}{% endmacro %}
   {% macro pcell(pl, key) %}{% set m = pl.markets.get(key) %}{% if m %}<td class="n">{{ whole(m.median) }}<small class="sublabel">{{ whole(m.low) }}–{{ whole(m.high) }}</small></td>{% else %}<td class="n">–</td>{% endif %}{% endmacro %}
-  <p class="sub">The median for each offensive player on the cards, with the range that held 80% of games like it, and his chance of scoring a touchdown. Built from each player's own recent games and role, this game's projected score and margin from the model above, and what the defense has allowed to his position. Never from the market, and no line is priced here.</p>
   {{ read([(none, player_projection_note)], label='The players') }}
   <div class="pair stack-early">
     {% for club in teams %}
@@ -327,7 +321,7 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-record', 'How the model has done', 'out of sample, against the closing line') }}
+{{ section('s-record', 'How the model has done') }}
   {% if d %}
   {% set b = d.backtest %}
   <p class="sub">Every figure below is out of sample: each season is projected by a model fitted only on the seasons before it, and scored with probability settings fitted only on those seasons' held-out errors. {{ b.games|integer }} games, {{ b.first_season }} to {{ b.last_season }}.</p>
@@ -402,7 +396,7 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-sources', 'Sources and audit', 'every file this page read') }}
+{{ section('s-sources', 'Sources and audit') }}
   <p class="sub">Every number on this page traces to one of these: a URL, when it was fetched, and the sha256 of what came back. Run {{ run_id }}, built {{ generated }}{% if git_sha %}, code {{ git_sha }}{% endif %}.</p>
   {% if warnings %}
   <ul class="warn">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
@@ -420,10 +414,6 @@
   </div>
 {{ endsection() }}
 
-<footer>
-  <p>Not gambling advice. No line on this page is a recommendation, and the model trails the closing line held out.</p>
-  <p><a href="index.html">Back to the week</a></p>
-</footer>
 </div>
 </body>
 </html>
