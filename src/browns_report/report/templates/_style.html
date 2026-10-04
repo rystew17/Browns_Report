@@ -11,9 +11,9 @@
     /* Dark, and pinned dark: the OS setting does not get a vote, the same way
        it did not when this was light. */
     color-scheme: dark;
-    --bg:#121010; --panel:#1d1a18; --box:#191615;
-    --border:#2c2724; --border-hi:#413a35;
-    --ink:#f2ede8; --muted:#a79c92; --faint:#8b8078;
+    --bg:#141211; --panel:#2a2522; --box:#211d1b;
+    --border:#39322e; --border-hi:#564b45;
+    --ink:#f6f2ed; --muted:#bcb0a5; --faint:#9b8f85;
     /* The brown is the brand but it is nearly black here, so the orange
        carries the accent and the brown is kept for edges that want weight. */
     --accent:#ff5a1f; --accent-2:#ff7a45; --brand:#311d00;
@@ -100,7 +100,7 @@
   .board-head .rec { font-size:.74rem; opacity:.88; font-variant-numeric:tabular-nums; }
   .board-head .at { font:700 .66rem/1 var(--mono); letter-spacing:.12em; text-transform:uppercase;
     color:#fff; opacity:.75; padding:0 .3rem; text-shadow:0 1px 3px rgba(0,0,0,.5); }
-  .board-when { background:#0b0a09; color:#cfc6bd; font:500 .74rem/1.4 var(--mono);
+  .board-when { background:#0f0d0c; color:#d8cfc6; font:500 .74rem/1.4 var(--mono);
     letter-spacing:.05em; text-transform:uppercase; text-align:center; padding:.5rem var(--sp-3); }
   .board-when .where { opacity:.72; }
 
@@ -203,8 +203,9 @@
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr));
     gap:1px; background:var(--border); border:1px solid var(--border);
     border-radius:var(--radius); overflow:hidden; margin:var(--sp-3) 0; }
-  .tiles .t { background:var(--box); padding:var(--sp-3) var(--sp-4); }
-  .tiles .k { display:block; font:600 .6rem/1.2 var(--mono); letter-spacing:.1em;
+  .tiles .t { background:var(--box); padding:var(--sp-3) var(--sp-4);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04); }
+  .tiles .k { display:block; font:600 .62rem/1.2 var(--mono); letter-spacing:.1em;
     text-transform:uppercase; color:var(--muted); }
   .tiles .v { display:block; margin-top:.3rem; font-family:var(--display); font-size:1.2rem;
     font-weight:750; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
@@ -553,14 +554,14 @@
     margin:var(--sp-4) 0; overflow:hidden; box-shadow:0 1px 0 rgba(255,255,255,.03); }
   details.sec > summary { display:flex; justify-content:space-between; align-items:center;
     gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); min-height:2.75rem;
-    background:#241f1c; color:#f2ede8; font:600 .74rem/1.3 var(--mono); letter-spacing:.09em;
+    background:#312a26; color:#f6f2ed; font:600 .74rem/1.3 var(--mono); letter-spacing:.09em;
     text-transform:uppercase; list-style:none; }
   details.sec > summary::-webkit-details-marker { display:none; }
   details.sec > summary::after { content:"+"; font-weight:700; font-size:1rem; opacity:.75; flex:none; }
   details.sec[open] > summary::after { content:"–"; }
-  details.sec > summary:hover { background:#2e2824; }
+  details.sec > summary:hover { background:#3b332e; }
   details.sec > summary:focus-visible { outline:2px solid var(--accent-2); outline-offset:-2px; }
-  details.sec > .body { padding:var(--sp-3) var(--sp-4) var(--sp-4); }
+  details.sec > .body { padding:var(--sp-3) var(--sp-4) var(--sp-4); background:var(--box); }
   details.sec > .body > h3:first-child { margin-top:0; }
   ul.warn { font-size:.8rem; color:var(--muted); padding-left:1.1rem; margin:var(--sp-2) 0; }
   ul.warn li { margin:.15rem 0; }

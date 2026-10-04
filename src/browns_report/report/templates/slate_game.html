@@ -72,32 +72,28 @@
   <p class="asof">Data as of {{ bundle.as_of|stamp }} ET</p>
 </header>
 
-{{ section('s-game', 'The game', open=true) }}
-  {#- Who the two clubs are and how their season has gone. What each is good
-      and bad at is the head-to-head block below, so it is not repeated here. -#}
-  {% for abbr in teams %}
-  {% set rec = data.records.get(abbr) %}{% set prior = data.prior_records.get(abbr) %}
-  <div class="clubline" style="--club:{{ brands[abbr].vivid }}">
-    {{ marks.crest(brands[abbr], 30) }}
-    <span class="nm">{{ club_name(abbr) }}</span>
-    <span class="rc">{{ rec.label if rec else '0-0' }}</span>
+{{ section('s-stats', 'Team Stats', open=true) }}
+  <div class="vs" style="--away:{{ brands[away].vivid }}; --home:{{ brands[home].vivid }}">
+    <div class="vs-head">
+      <div class="vs-club">{{ marks.crest(brands[away], 34) }}<span>{{ away }}</span></div>
+      <div class="vs-club right"><span>{{ home }}</span>{{ marks.crest(brands[home], 34) }}</div>
+    </div>
+    {% for c in compare %}
+    <div class="vs-row">
+      <span class="v left">{{ c.away }}{% if c.away_rank %}<small>{{ c.away_rank }}</small>{% endif %}</span>
+      <span class="lab">{{ c.label }}</span>
+      <span class="v right">{{ c.home }}{% if c.home_rank %}<small>{{ c.home_rank }}</small>{% endif %}</span>
+      {% if c.away_share is not none %}
+      <span class="bar"><i class="a" style="width:{{ (c.away_share * 100)|round(1) }}%"></i><i class="h"></i></span>
+      {% else %}
+      <span class="bar none"></span>
+      {% endif %}
+    </div>
+    {% endfor %}
   </div>
-  <div class="tiles">
-    {% if rec %}
-    <div class="t"><span class="k">Points</span><span class="v">{{ rec.points_for }}–{{ rec.points_against }}</span>
-      <span class="s">{{ rec.point_differential|signed(0) }} a season</span></div>
-    <div class="t"><span class="k">Pythagorean</span><span class="v">{{ fmtv(rec.expected_wins, 'number') }}</span>
-      <span class="s">luck {{ fmtv(rec.luck, 'signed') }}</span></div>
-    {% endif %}
-    {% if prior %}
-    <div class="t"><span class="k">{{ last_year }}</span><span class="v">{{ prior.label }}</span>
-      <span class="s">{{ prior.points_for }}–{{ prior.points_against }}</span></div>
-    {% endif %}
-  </div>
-  {% endfor %}
 {{ endsection() }}
 
-{{ section('s-proj', 'The projection', open=true) }}
+{{ section('s-proj', 'Projections', open=true) }}
   {% if p %}
   <div class="tiles">
     <div class="t"><span class="k">Favorite</span><span class="v">{{ p.favorite }} by {{ '%.1f'|format(p.spread) }}</span>
@@ -147,7 +143,43 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-market', 'The posted lines', open=true) }}
+{{ section('s-players', 'Player Props') }}
+  {% if data.player_projections %}
+  {% macro whole(v) %}{{ ('%.0f'|format(v|round + 0))|replace('-', '−') }}{% endmacro %}
+  {% for club in teams %}
+  {% set mine = data.player_projections|selectattr('team', 'equalto', club)|list %}
+  {% if mine %}
+  <h3 class="side-head" style="--side:{{ brands[club].vivid }}">{{ club_name(club) }}</h3>
+  <ul class="plist">
+    {% for pl in mine %}
+    <li>
+      <div class="who">
+        <span class="nm">{{ pl.player }}</span>
+        <span class="ps">{{ pl.position }}</span>
+        {% if pl.status %}<span class="chip edge-opp">{{ 'IR' if pl.status == 'Injured Reserve' else pl.status }}</span>{% endif %}
+        {% if pl.touchdown is not none %}<span class="td">{{ fmtv(pl.touchdown, 'pct0') }} <small>to score</small></span>{% endif %}
+      </div>
+      {#- Only the markets this player actually has. A quarterback had four
+          empty cells under Rush, Rec, Catches and TD, and a receiver three;
+          the column was there for the table's sake, not the reader's. -#}
+      <div class="mk">
+        {% for key, label in [('passing_yards','Pass'), ('rushing_yards','Rush'),
+                              ('receiving_yards','Rec'), ('receptions','Catches')] %}
+        {% set m = pl.markets.get(key) %}
+        {% if m %}
+        <div class="m"><span class="k">{{ label }}</span><span class="v">{{ whole(m.median) }}</span><span class="r">{{ whole(m.low) }}–{{ whole(m.high) }}</span></div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+{{ endsection() }}
+
+{{ section('s-market', 'Posted Lines') }}
   {% if market %}
   <ul class="rows">
     {% for line in market %}
@@ -170,7 +202,7 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-units', 'Unit matchups') }}
+{{ section('s-units', 'Unit Matchups') }}
   {% for offense, defense in [(away, home), (home, away)] %}
   <h3 class="side-head" style="--side:{{ brands[offense].vivid }}">{{ club_name(offense) }} offense against the {{ club_name(defense) }} defense</h3>
   {% set widest = worth_scale[offense] %}
@@ -209,28 +241,7 @@
   </div>
 {{ endsection() }}
 
-{{ section('s-stats', 'Team stats') }}
-  <div class="vs" style="--away:{{ brands[away].primary }}; --home:{{ brands[home].primary }}">
-    <div class="vs-head">
-      <div class="vs-club">{{ marks.crest(brands[away], 34) }}<span>{{ away }}</span></div>
-      <div class="vs-club right"><span>{{ home }}</span>{{ marks.crest(brands[home], 34) }}</div>
-    </div>
-    {% for c in compare %}
-    <div class="vs-row">
-      <span class="v left">{{ c.away }}{% if c.away_rank %}<small>{{ c.away_rank }}</small>{% endif %}</span>
-      <span class="lab">{{ c.label }}</span>
-      <span class="v right">{{ c.home }}{% if c.home_rank %}<small>{{ c.home_rank }}</small>{% endif %}</span>
-      {% if c.away_share is not none %}
-      <span class="bar"><i class="a" style="width:{{ (c.away_share * 100)|round(1) }}%"></i><i class="h"></i></span>
-      {% else %}
-      <span class="bar none"></span>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-{{ endsection() }}
-
-{{ section('s-health', 'Who is out') }}
+{{ section('s-health', 'Injury Report') }}
   {% for abbr in teams %}
   <h3 class="side-head" style="--side:{{ brands[abbr].vivid }}">{{ club_name(abbr) }}</h3>
   {% if injuries[abbr] %}
@@ -259,43 +270,7 @@
   {% endfor %}
 {{ endsection() }}
 
-{{ section('s-players', 'Player estimates') }}
-  {% if data.player_projections %}
-  {% macro whole(v) %}{{ ('%.0f'|format(v|round + 0))|replace('-', '−') }}{% endmacro %}
-  {% for club in teams %}
-  {% set mine = data.player_projections|selectattr('team', 'equalto', club)|list %}
-  {% if mine %}
-  <h3 class="side-head" style="--side:{{ brands[club].vivid }}">{{ club_name(club) }}</h3>
-  <ul class="plist">
-    {% for pl in mine %}
-    <li>
-      <div class="who">
-        <span class="nm">{{ pl.player }}</span>
-        <span class="ps">{{ pl.position }}</span>
-        {% if pl.status %}<span class="chip edge-opp">{{ 'IR' if pl.status == 'Injured Reserve' else pl.status }}</span>{% endif %}
-        {% if pl.touchdown is not none %}<span class="td">{{ fmtv(pl.touchdown, 'pct0') }} <small>to score</small></span>{% endif %}
-      </div>
-      {#- Only the markets this player actually has. A quarterback had four
-          empty cells under Rush, Rec, Catches and TD, and a receiver three;
-          the column was there for the table's sake, not the reader's. -#}
-      <div class="mk">
-        {% for key, label in [('passing_yards','Pass'), ('rushing_yards','Rush'),
-                              ('receiving_yards','Rec'), ('receptions','Catches')] %}
-        {% set m = pl.markets.get(key) %}
-        {% if m %}
-        <div class="m"><span class="k">{{ label }}</span><span class="v">{{ whole(m.median) }}</span><span class="r">{{ whole(m.low) }}–{{ whole(m.high) }}</span></div>
-        {% endif %}
-        {% endfor %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% endfor %}
-  {% endif %}
-{{ endsection() }}
-
-{{ section('s-record', 'How the model has done') }}
+{{ section('s-record', 'Model Performance') }}
   {% if d %}
   {% set b = d.backtest %}
   <p class="sub">Every figure here is out of sample: each season is projected by a model fitted only on the seasons before it, and scored with probability settings fitted only on those seasons' held-out errors. {{ b.games|integer }} games, {{ b.first_season }} to {{ b.last_season }}.</p>
@@ -359,7 +334,7 @@
   {% endif %}
 {{ endsection() }}
 
-{{ section('s-sources', 'Sources and audit') }}
+{{ section('s-sources', 'Sources') }}
   <p class="sub">Every number on this page traces to one of these: a URL, when it was fetched, and the sha256 of what came back. Run {{ run_id }}, built {{ generated }}{% if git_sha %}, code {{ git_sha }}{% endif %}.</p>
   {% if warnings %}
   <ul class="warn">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
