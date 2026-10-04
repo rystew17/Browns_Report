@@ -3,18 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Week {{ build.week }} slate · {{ build.season }} · Slate Report</title>
+<title>Week {{ build.week }} slate &middot; {{ build.season }} &middot; Slate Report</title>
 <meta name="description" content="Every game of week {{ build.week }}, {{ build.season }}: the model's number and the market's, each with its own page.">
 <meta name="theme-color" content="#311d00">
 {% include "_style.html" %}
 </head>
 <body>
 <div class="wrap">
-
-{%- macro head_label(label) -%}
-{%- set short = short_label(label) -%}
-{%- if short != label %}<span class="wide-only">{{ label }}</span><span class="narrow-only-inline">{{ short }}</span>{% else %}{{ label }}{% endif -%}
-{%- endmacro %}
+{% import "_marks.html" as marks %}
 
 <header class="mast">
   <p class="eyebrow">Slate Report</p>
@@ -29,54 +25,26 @@
   </div>
 </header>
 
-<div class="scroll pane">
-<table class="board tight slate-index">
-  <thead>
-    <tr>
-      <th class="l">Game</th>
-      <th class="l">Kickoff</th>
-      <th class="n sep lead">{{ head_label('Model margin') }}</th>
-      <th class="n">{{ head_label('Market line') }}</th>
-      {# Eight columns run to 512px and a phone leaves 342. The two totals and
-         the disagreement are the ones a reader can do without there: the
-         model's number and the market's are the point, and the disagreement
-         is the two of them subtracted. #}
-      <th class="n sep">{{ head_label('Model total') }}</th>
-      <th class="n">{{ head_label('Market total') }}</th>
-      <th class="n sep lead">{{ head_label('Home win') }}</th>
-      <th class="l sep">{{ head_label('Disagreement') }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for row in rows %}
-    <tr>
-      <td class="l metric">{% if row.href %}<a href="{{ row.href }}">{{ row.away }} at {{ row.home }}</a>{% else %}{{ row.away }} at {{ row.home }}{% endif %}
-        <small class="sublabel clubnames">{{ club_name(row.away) }} at {{ club_name(row.home) }}</small>
-        {# A game already played says so here rather than in a column about
-           model and market, which it has neither of. #}
-        {% if not row.projected %}<small class="sublabel">{{ row.note }}</small>{% endif %}
-</td>
-      <td class="l">{{ kickoff_et(row.kickoff) }}</td>
-      {% if row.projected %}
-      <td class="n sep lead">{{ row.model_favorite }} {{ '%.1f'|format(row.model_margin|abs) }}</td>
-      <td class="n">{% if row.market_margin is not none %}{{ row.market_favorite }} {{ '%.1f'|format(row.market_margin|abs) }}{% else %}–{% endif %}</td>
-      <td class="n sep">{{ '%.0f'|format(row.model_total) }}</td>
-      <td class="n">{{ '%g'|format(row.market_total) if row.market_total is not none else '–' }}</td>
-      <td class="n sep lead">{{ fmtv(row.win_probability, 'pct') }}</td>
-      <td class="l sep">{% if row.gap is not none %}{{ '%.1f'|format(row.gap|abs) }} points{% if row.model_side %} toward {{ row.model_side }}{% endif %}{% else %}–{% endif %}</td>
-      {% else %}
-      <td class="n sep lead">–</td><td class="n">–</td>
-      <td class="n sep">–</td><td class="n">–</td>
-      <td class="n sep lead">–</td><td class="l sep">–</td>
-      {% endif %}
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="slate">
+  {% for row in rows %}
+  {% set away = brands[row.away] %}{% set home = brands[row.home] %}
+  {% if row.href %}<a class="gamecard" href="{{ row.href }}">{% else %}<div class="gamecard">{% endif %}
+    {{ marks.scorehead(away, home, records.get(row.away, ''), records.get(row.home, ''),
+                       kickoff_et(row.kickoff)) }}
+    {% if row.projected %}
+    {{ marks.figures(row.model_favorite ~ ' by ' ~ '%.1f'|format(row.model_margin|abs),
+                     (row.market_favorite ~ ' by ' ~ '%.1f'|format(row.market_margin|abs)) if row.market_margin is not none else '–',
+                     row.home ~ ' win', fmtv(row.win_probability, 'pct0'),
+                     '%.0f'|format(row.model_total),
+                     ('%g'|format(row.market_total)) if row.market_total is not none else '') }}
+    {% else %}
+    <div class="board-figs played"><div class="fig"><span class="k">Final</span><span class="v">{{ row.note }}</span></div></div>
+    {% endif %}
+  {% if row.href %}</a>{% else %}</div>{% endif %}
+  {% endfor %}
 </div>
 
 {% if build.warnings %}
-<h3>Warnings from this build</h3>
 <ul class="warn">{% for warning in build.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
 {% endif %}
 

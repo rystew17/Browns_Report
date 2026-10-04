@@ -139,3 +139,116 @@ def game_row(history, game_id: str):
         return None
     rows = history[history["game_id"] == game_id]
     return rows.iloc[0] if len(rows) else None
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """One stat, both clubs, and how the pair splits."""
+
+    label: str
+    away: str
+    home: str
+    away_rank: str
+    home_rank: str
+    away_share: float | None     # None when a bar would mislead
+
+
+def _ordinal(rank) -> str:
+    try:
+        number = int(rank)
+    except (TypeError, ValueError):
+        return ""
+    if 10 <= number % 100 <= 20:
+        suffix = "th"
+    else:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+    return f"{number}{suffix}"
+
+
+def comparison(rows, teams, fmt) -> list[Comparison]:
+    """The head-to-head block: a figure each side, and a bar of their split.
+
+    The bar is a share of the pair, which is what a reader expects from a
+    comparison and what the shape says. It measures size, not merit: more
+    yards allowed is a longer bar and a worse defence, so the rank beside each
+    figure is what says who is better, and the bar is never coloured by it.
+
+    A share only means something when both figures are positive and of the
+    same sign, so turnover margin and anything else that can go negative gets
+    no bar rather than a misleading one.
+    """
+    away, home = teams
+    out: list[Comparison] = []
+    for row in rows:
+        left, right = row.cells[("blend", away)], row.cells[("blend", home)]
+        share = None
+        try:
+            a, b = float(left.value), float(right.value)
+            if a >= 0 and b >= 0 and (a + b) > 0:
+                share = a / (a + b)
+        except (TypeError, ValueError):
+            share = None
+        out.append(Comparison(
+            label=row.label,
+            away=fmt(left.value, row.kind), home=fmt(right.value, row.kind),
+            away_rank=_ordinal(left.rank), home_rank=_ordinal(right.rank),
+            away_share=share))
+    return out
+
+
+# Where a designation puts a player in the reading order: a reader opening
+# "who is out" wants the players who are out, not the alphabet.
+_SEVERITY = {"injured reserve": 0, "out": 1, "doubtful": 2, "questionable": 3,
+             "limited": 4, "full": 5}
+
+
+def designated(status) -> str:
+    """A game designation, or "" for a player who carries none.
+
+    A status arrives as NaN often enough to matter, and NaN is truthy, so this
+    takes strings only. Before Friday the feed also calls a player on the
+    practice report with no designation "Unspecified", which is not one.
+    """
+    if not isinstance(status, str):
+        return ""
+    text = status.strip()
+    return "" if text.lower() in ("", "unspecified") else text
+
+
+def injuries_by_severity(rows) -> list:
+    """Who carries a game designation, worst news first.
+
+    A player who practised and is playing is on the club's posted report and
+    is not news: twenty of them bury the two who will not play. The clubs also
+    publish alphabetically, which buries them again.
+    """
+    kept = [row for row in (rows or []) if designated(row.status)]
+
+    def key(row):
+        status = designated(row.status).lower()
+        return (_SEVERITY.get(status, 6), (row.player or "").lower())
+
+    return sorted(kept, key=key)
+
+
+def worth_size(matchup) -> float | None:
+    """How big a matchup gap is, as a bare number for sizing a bar.
+
+    `format.worth` prints the gap in the unit a reader can use, which is
+    points a game for the EPA matchups and percentage points for the rate
+    ones. A bar needs the magnitude behind that string, and the two units are
+    never drawn against each other: each board is scaled to its own widest.
+    """
+    if getattr(matchup, "delta", None) is None:
+        return None
+    if getattr(matchup, "worth", None) is not None:
+        return abs(float(matchup.worth))
+    if matchup.spec.kind == "pct":
+        return abs(float(matchup.delta) * 100)
+    return abs(float(matchup.delta))
+
+
+def worth_scale(matchups) -> float:
+    """The widest gap on one board, which the rest are drawn against."""
+    sizes = [s for s in (worth_size(m) for m in matchups) if s is not None]
+    return max(sizes) if sizes else 0.0

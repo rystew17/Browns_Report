@@ -1,0 +1,45 @@
+{#- Club marks and the scoreboard both pages are built around.
+
+    The crest is ESPN's, named by nflverse; if it does not load, the block of
+    the club's own colour and its code is already underneath it, so a page
+    with no pictures still reads.
+
+    A club's colour is identity here and nowhere else: these macros paint
+    mastheads and edges, never a figure. The rank scale stays red for good and
+    blue for cold, which is what a red-green colorblind reader can tell apart.
+-#}
+
+{% macro crest(brand, size=48) %}
+{%- if brand.logo -%}
+<img class="crest" src="{{ brand.logo }}" alt="" width="{{ size }}" height="{{ size }}" loading="lazy">
+{%- endif -%}
+{% endmacro %}
+
+{#- The split header. `when` is the line under it; `sub` is anything extra
+    (venue, roof) that only a game's own page carries. -#}
+{% macro scorehead(away, home, away_record, home_record, when, sub='') %}
+<div class="board-head" style="--away:{{ away.primary }}; --away-ink:{{ away.ink }}; --home:{{ home.primary }}; --home-ink:{{ home.ink }}">
+  <div class="side away">
+    {{ crest(away) }}
+    <span class="ab">{{ away.abbr }}</span>
+    <span class="rec">{{ away_record }}</span>
+  </div>
+  <div class="at">at</div>
+  <div class="side home">
+    {{ crest(home) }}
+    <span class="ab">{{ home.abbr }}</span>
+    <span class="rec">{{ home_record }}</span>
+  </div>
+</div>
+<div class="board-when">{{ when }}{% if sub %} <span class="where">{{ sub }}</span>{% endif %}</div>
+{% endmacro %}
+
+{#- The four figures a reader wants first, in the order they ask for them. -#}
+{% macro figures(model, market, win_label, win, total, market_total) %}
+<div class="board-figs">
+  <div class="fig"><span class="k">Model</span><span class="v">{{ model }}</span></div>
+  <div class="fig"><span class="k">Market</span><span class="v">{{ market }}</span></div>
+  <div class="fig"><span class="k">{{ win_label }}</span><span class="v">{{ win }}</span></div>
+  <div class="fig"><span class="k">Total</span><span class="v">{{ total }}{% if market_total %} <small>v {{ market_total }}</small>{% endif %}</span></div>
+</div>
+{% endmacro %}

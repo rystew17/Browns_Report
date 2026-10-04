@@ -69,6 +69,9 @@ class SlateBuild:
     # True when `only` limited the build, so the week's index is not rewritten
     # from a handful of games.
     partial: bool = False
+    # The corpus this build read, so the render can ask it for club colours
+    # and marks without opening a second one.
+    corpus: object | None = field(default=None, repr=False)
     # Every corpus file this build read, taken once when the reading is done.
     # Each page lists the same set because each page was built from the same
     # read; taking it per page instead would hand page one fewer files than
@@ -189,6 +192,7 @@ def build(settings: Settings, *, as_of: datetime | None = None, live: bool | Non
 
     progress("player projections, one fit for the week ...")
     _attach_players(corpus, cache_dir, projected, build_out)
+    build_out.corpus = corpus
     build_out.provenance = corpus.provenance()
     build_out.games.sort(key=lambda g: (g.game.kickoff_utc or built_at, g.game.game_id))
     return build_out

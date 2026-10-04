@@ -17,12 +17,33 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from browns_report.insight import findings, notes, story, voice
+from browns_report.report import branding
 from browns_report.metrics import matchups
 from browns_report.report import format as fmt
 from browns_report.report import view
 from browns_report.report.render_html import (_add_table_semantics, _git_sha,
-                                              build_environment)
+                                              build_environment, matchup_play_rate)
 from browns_report.slate import view as slate_view
+
+
+def _brands(build):
+    """Club colours and marks, read once and remembered on the build."""
+    held = getattr(build, "_brands", None)
+    if held is None:
+        corpus = getattr(build, "corpus", None)
+        held = branding.load(corpus) if corpus is not None else branding.load(None)
+        build._brands = held
+    return held
+
+
+def _records(build) -> dict[str, str]:
+    """Every club's record, as "3-0". The metrics layer computes these for the
+    whole league, so any game's data carries all of them."""
+    for page in build.games:
+        table = getattr(page.data, "records", None) or {}
+        if table:
+            return {abbr: rec.label for abbr, rec in table.items()}
+    return {}
 
 
 def week_dir(output_dir: Path, *, season: int, week: int) -> Path:
@@ -76,16 +97,26 @@ def render_game(page, build, *, output_dir: Path) -> Path:
     health_found = findings.health_findings(data.unit_health, teams)
     history_row = slate_view.game_row(data.game_history, game.game_id)
 
-    html = build_environment().get_template("slate_game.html").render(
+    env = build_environment()
+    env.globals["worth_size"] = slate_view.worth_size
+    html = env.get_template("slate_game.html").render(
         bundle=page.bundle, data=data, game=game,
         board=board,
         st_edge=matchups.special_teams_edge(data.windows, teams),
+        worth_scale={offense: slate_view.worth_scale(rows) for offense, rows in board.items()},
         key_stats=view.rows_for(data.windows, teams, view.KEY_STATS),
+        compare=slate_view.comparison(view.rows_for(data.windows, teams, view.KEY_STATS),
+                                      teams, fmt.value),
         summary=view.rows_for(data.windows, teams, view.SUMMARY_METRICS),
-        health=view.health_rows(data.unit_health, teams),
+        # The posted report, as the clubs published it, with the measured rate
+        # a designation has actually meant.
+        play_rate=lambda status, practice: matchup_play_rate(page.bundle, status, practice),
+        injuries={club: slate_view.injuries_by_severity(data.injuries.get(club))
+                  for club in teams},
         market=slate_view.market_lines(history_row, data.projection_detail),
         wind=(None if history_row is None else slate_view._number(history_row.get("wind"))),
         provenance=view.provenance_rows(page.bundle, build.provenance),
+        brands=_brands(build), records=_records(build),
         warnings=list(page.bundle.warnings) + list(page.warnings),
         run_id=build.run_id,
         generated=fmt.stamp(datetime.now(timezone.utc)),
@@ -148,6 +179,7 @@ def index_rows(build) -> list[dict]:
 def render_index(build, *, output_dir: Path) -> Path:
     html = build_environment().get_template("slate_index.html").render(
         build=build, rows=index_rows(build),
+        brands=_brands(build), records=_records(build),
         generated=fmt.stamp(datetime.now(timezone.utc)), git_sha=_git_sha())
     html = _add_table_semantics(html)
     path = week_dir(output_dir, season=build.season, week=build.week) / "index.html"

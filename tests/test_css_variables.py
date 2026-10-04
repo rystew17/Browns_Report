@@ -110,7 +110,10 @@ def test_a_table_is_never_laid_out_as_a_grid():
             table_classes.update(attrs.split())
     assert table_classes, "no classed tables found; this check would pass vacuously"
     for name in sorted(table_classes):
-        for rule in re.findall(rf"(?:^|\}}|\n)\s*[^{{}}\n]*\.{re.escape(name)}\b[^{{}}]*\{{([^}}]*)\}}", css):
+        # `\b` also matches inside `.board-head`, which is a masthead and not
+        # a table; the class has to end here, and a hyphen does not end it.
+        for rule in re.findall(
+                rf"(?:^|\}}|\n)\s*[^{{}}\n]*\.{re.escape(name)}(?![\w-])[^{{}}]*\{{([^}}]*)\}}", css):
             assert "display:grid" not in rule.replace(" ", ""), \
                 f"a table carries .{name}, which sets display:grid"
 
@@ -187,12 +190,26 @@ def test_a_swiped_table_pins_the_row_and_the_heading():
     assert "z-index:5" in corner
 
 
-def test_the_phone_keeps_every_column_of_the_week_index():
-    """The owner asked for all eight, swiped, rather than a tidy five with
-    three missing: a hidden column has nothing to scroll to and no sign it is
-    gone, which reads as a table cut off at the screen's edge."""
+def test_the_week_index_is_a_card_per_game():
+    """The index stopped being a table: each game is a scoreboard card in both
+    clubs' colours, carrying the four figures and linking to its own page. A
+    card cannot overflow a phone, so nothing here can be cut off."""
     index = (SRC / "templates" / "slate_index.html").read_text(encoding="utf-8")
-    assert "phone-drop" not in index
-    assert 'class="scroll pane"' in index, "the index needs its pane to pin the heading row"
-    for column in ("Model total", "Market total", "Disagreement"):
-        assert column in index
+    assert "marks.scorehead" in index and "marks.figures" in index
+    assert 'class="gamecard"' in index
+    assert "<table" not in index, "the index is cards, not a table"
+    for figure in ("model_margin", "market_margin", "win_probability", "model_total"):
+        assert figure in index, figure
+
+
+def test_a_club_colour_never_shades_a_figure():
+    """Club colour is identity. The rank scale is red for good and blue for
+    cold because the reader is red-green colorblind, and a club's own red
+    sitting in a data cell would read as a good rank."""
+    marks = (SRC / "templates" / "_marks.html").read_text(encoding="utf-8")
+    style = STYLE.read_text(encoding="utf-8")
+    # The club colours are only ever set on the masthead's own properties.
+    assert "--away:" in marks and "--home:" in marks
+    board = style[style.index("the scoreboard"):style.index("---------- tabs")]
+    for data_class in ("t-elite", "t-good", "t-poor", "t-worst", "good-bg", "bad-bg"):
+        assert data_class not in board, f"the scoreboard touches the rank scale: {data_class}"

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slate Report · type options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&family=Archivo:wght@400;600;700;800&family=Archivo+Narrow:wght@600;700&family=Oswald:wght@500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#f6f4f1; --panel:#efebe6; --box:#fff; --border:#e2dcd4; --ink:#1d160f;
+    --muted:#5f554b; --faint:#6b6156; --accent:#311d00; --accent-2:#d9480f;
+    --good:#d22d49; --bad:#325aa8;
+    --kc:#E31837; --lv:#000000;
+    --sys:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    --sysmono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    /* each option sets these two */
+    --face:var(--sys); --label:var(--sysmono); --display:var(--sys);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sys)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px 72px}
+  .intro{padding:24px 0 4px}
+  .intro h1{font-size:1.35rem;margin:0 0 6px;letter-spacing:-.02em}
+  .intro p{color:var(--muted);font-size:.9rem;margin:0 0 6px;max-width:62ch}
+
+  .opt{margin:34px 0 0;border-top:2px solid var(--accent);padding-top:10px}
+  .opt h2{font:700 .72rem/1 var(--sysmono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-2);margin:0 0 4px}
+  .opt .what{color:var(--muted);font-size:.84rem;margin:0 0 14px}
+
+  /* the specimen: option B's card, typed in each face */
+  .card{border-radius:12px;overflow:hidden;border:1px solid var(--border);font-family:var(--face)}
+  .head{background:linear-gradient(100deg,var(--kc) 0%,var(--kc) 48%,var(--lv) 52%,var(--lv) 100%);
+    display:grid;grid-template-columns:1fr auto 1fr;align-items:center;color:#fff}
+  .side{padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:7px}
+  .side img{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
+  .side .ab{font-family:var(--display);font-weight:800;font-size:1.15rem;letter-spacing:.04em;line-height:1}
+  .side .rec{font-size:.74rem;opacity:.88}
+  .vs{font:700 .66rem/1 var(--label);letter-spacing:.12em;opacity:.8}
+  .when{background:#1a1613;color:#e7e0d8;font:500 .74rem/1 var(--label);letter-spacing:.06em;text-align:center;padding:8px 10px}
+  .body{background:var(--box);padding:6px 16px 14px}
+  .line{display:flex;justify-content:space-between;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--border)}
+  .line:last-child{border-bottom:0}
+  .line .k{font:600 .64rem/1 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .line .v{font-family:var(--display);font-size:1.25rem;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .line .v small{font-weight:500;color:var(--muted);font-size:.76rem;letter-spacing:0}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-family:var(--face)}
+  th{font:700 .6rem/1.2 var(--label);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+    text-align:right;padding:6px 4px;border-bottom:1px solid var(--border)}
+  th:first-child{text-align:left}
+  td{padding:7px 4px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;font-size:.86rem}
+  td:first-child{text-align:left;font-weight:600}
+  td .rk{color:var(--muted);font-size:.72rem;margin-left:5px}
+
+  /* ---- the options ---- */
+  .f-system{--face:var(--sys);--display:var(--sys);--label:var(--sysmono)}
+  .f-inter{--face:'Inter',var(--sys);--display:'Inter',var(--sys);--label:'JetBrains Mono',var(--sysmono)}
+  .f-archivo{--face:'Archivo',var(--sys);--display:'Archivo Narrow','Archivo',var(--sys);--label:'JetBrains Mono',var(--sysmono)}
+  .f-oswald{--face:'Inter',var(--sys);--display:'Oswald',var(--sys);--label:'JetBrains Mono',var(--sysmono)}
+  .f-fraunces{--face:'Inter',var(--sys);--display:'Fraunces',Georgia,serif;--label:'IBM Plex Mono',var(--sysmono)}
+  .f-plex{--face:'IBM Plex Sans',var(--sys);--display:'IBM Plex Sans',var(--sys);--label:'IBM Plex Mono',var(--sysmono)}
+  .f-barlow{--face:'Barlow',var(--sys);--display:'Barlow Condensed',var(--sys);--label:'JetBrains Mono',var(--sysmono)}
+  .f-oswald .side .ab,.f-barlow .side .ab{letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="intro">
+  <h1>Seven ways to set the same card</h1>
+  <p>Identical markup and figures in each. What changes is the face used for the big numbers and club codes, the face used for text, and the face used for the small uppercase labels.</p>
+  <p>All of these are open-licensed and would be <b>shipped with the report</b>, not loaded from Google at read time, so the pages stay self-contained and work offline. The specimen loads them from Google only so you can see them now.</p>
+</div>
+
+<section class="opt">
+  <h2>1 · System — what it looks like today</h2>
+  <p class="what">Whatever the phone ships with. Free, instant, and the reason it reads as a document rather than a product.</p>
+  <div class="card f-system">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>2 · Inter + JetBrains Mono</h2>
+  <p class="what">The modern data face. Superb tabular numerals, nothing stylistically loud. Reads as a well-built product; the safest upgrade.</p>
+  <div class="card f-inter">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>3 · Archivo + Archivo Narrow</h2>
+  <p class="what">American grotesque with a narrow cut for the numbers. Newspaper sports section: solid, a little editorial, holds long club names in a tight column.</p>
+  <div class="card f-archivo">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>4 · Oswald numbers + Inter text</h2>
+  <p class="what">The broadcast look. Tall condensed caps and figures, the way a score bug is set. Most "television", least like a document.</p>
+  <div class="card f-oswald">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>5 · Fraunces headings + Inter text</h2>
+  <p class="what">A display serif for the big figures. Magazine feature rather than sports app; the most distinctive, and the furthest from anything generated.</p>
+  <div class="card f-fraunces">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>6 · IBM Plex Sans + Plex Mono</h2>
+  <p class="what">Engineered and slightly industrial, with a mono that belongs to the same family as the text. Suits a report whose whole claim is that the numbers are traceable.</p>
+  <div class="card f-plex">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>7 · Barlow + Barlow Condensed</h2>
+  <p class="what">Slightly rounded and athletic, condensed for the figures. Built for signage, so it holds up small on a phone and keeps a long table narrow.</p>
+  <div class="card f-barlow">
+    <div class="head">
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/kc.png" alt=""><span class="ab">KC</span><span class="rec">3-0 · away</span></div>
+      <div class="vs">AT</div>
+      <div class="side"><img src="https://a.espncdn.com/i/teamlogos/nfl/500/lv.png" alt=""><span class="ab">LV</span><span class="rec">3-0 · home</span></div>
+    </div>
+    <div class="when">SUN OCT 4 · 4:25 PM ET · ALLEGIANT STADIUM</div>
+    <div class="body">
+      <div class="line"><span class="k">Model</span><span class="v">KC by 1.7</span></div>
+      <div class="line"><span class="k">Market</span><span class="v">KC by 4.5</span></div>
+      <div class="line"><span class="k">LV win</span><span class="v">45%</span></div>
+      <div class="line"><span class="k">Total</span><span class="v">47 <small>v 47.5</small></span></div>
+      <table><thead><tr><th>Stat</th><th>KC</th><th>LV</th></tr></thead><tbody>
+        <tr><td>Points per game</td><td>26.6<span class="rk">7th</span></td><td>26.0<span class="rk">10th</span></td></tr>
+        <tr><td>Yards per play</td><td>6.08<span class="rk">5th</span></td><td>4.97<span class="rk">25th</span></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>
