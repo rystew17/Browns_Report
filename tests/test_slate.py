@@ -266,3 +266,38 @@ def test_a_rebuild_never_prints_a_result_it_could_not_have_known():
     notes = {r["game_id"]: r["note"] for r in slate_render.index_rows(build)}
     assert notes["2026_04_PIT_CLE"] == "PIT 24, CLE 27"
     assert "30" not in notes["2026_04_IND_WAS"], "Sunday's result reached a Saturday build"
+
+
+def test_the_comparison_bar_follows_the_better_club_not_the_bigger_number():
+    """Las Vegas allowed touchdowns on 70.1% of red-zone trips against Kansas
+    City's 57.9%, and a bar drawn from the figures gave Las Vegas the longer
+    half: the worse defence looked like the better one. Half of these rows are
+    "allowed" rows, and the metric's own name cannot say which way they run,
+    because a defensive row carries the offensive metric's name. The rank can:
+    1st is the best in the league at that row whichever way the figure goes.
+    """
+    from types import SimpleNamespace
+
+    from browns_report.slate import view as slate_view
+
+    def cell(value, rank):
+        return SimpleNamespace(value=value, rank=rank, teams=32)
+
+    def row(label, away, home, kind="pct"):
+        return SimpleNamespace(label=label, kind=kind,
+                               cells={("blend", "KC"): away, ("blend", "LV"): home})
+
+    rows = [
+        # Lower is better and Kansas City is better: it takes the longer half.
+        row("Red-zone touchdown rate allowed", cell(0.579, 11), cell(0.701, 26)),
+        # Higher is better and Las Vegas is better: so does it.
+        row("Turnover margin per game", cell(0.5, 5), cell(1.0, 1), kind="signed"),
+    ]
+    out = slate_view.comparison(rows, ("KC", "LV"), lambda v, k: str(v))
+    allowed, turnovers = out
+    assert allowed.away_share > 0.5, "the worse red-zone defence held the longer bar"
+    assert turnovers.away_share < 0.5, "the worse turnover margin held the longer bar"
+
+    # A row nobody is ranked on gets no bar rather than a meaningless half.
+    unranked = [row("Something", cell(1.0, None), cell(2.0, None))]
+    assert slate_view.comparison(unranked, ("KC", "LV"), lambda v, k: str(v))[0].away_share is None

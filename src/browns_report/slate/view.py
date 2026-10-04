@@ -166,34 +166,51 @@ def _ordinal(rank) -> str:
 
 
 def comparison(rows, teams, fmt) -> list[Comparison]:
-    """The head-to-head block: a figure each side, and a bar of their split.
+    """The head-to-head block: a figure each side, and a bar of who is better.
 
-    The bar is a share of the pair, which is what a reader expects from a
-    comparison and what the shape says. It measures size, not merit: more
-    yards allowed is a longer bar and a worse defence, so the rank beside each
-    figure is what says who is better, and the bar is never coloured by it.
+    The bar follows the **ranks**, not the figures. A share of the two numbers
+    is what a reader expects, and it is wrong for half of these rows: Las
+    Vegas allows touchdowns on 70.1% of red-zone trips against Kansas City's
+    57.9%, and the larger number drew the longer bar, which read as the better
+    defence.
 
-    A share only means something when both figures are positive and of the
-    same sign, so turnover margin and anything else that can go negative gets
-    no bar rather than a misleading one.
+    Direction cannot be taken from the metric either, because a defensive row
+    carries the offensive metric's name: `total_yards_per_game` is good when
+    it is large for an offence and bad for a defence. The rank already knows
+    -- the profile layer ranks each side with its own polarity, so 1st is the
+    best in the league at that row whichever way the figure runs. The bar is
+    each club's standing, and the better club holds the longer half.
     """
     away, home = teams
     out: list[Comparison] = []
     for row in rows:
         left, right = row.cells[("blend", away)], row.cells[("blend", home)]
-        share = None
-        try:
-            a, b = float(left.value), float(right.value)
-            if a >= 0 and b >= 0 and (a + b) > 0:
-                share = a / (a + b)
-        except (TypeError, ValueError):
-            share = None
         out.append(Comparison(
             label=row.label,
             away=fmt(left.value, row.kind), home=fmt(right.value, row.kind),
             away_rank=_ordinal(left.rank), home_rank=_ordinal(right.rank),
-            away_share=share))
+            away_share=_rank_share(left, right)))
     return out
+
+
+def _rank_share(left, right) -> float | None:
+    """The away club's half of the bar, from the two clubs' league ranks.
+
+    A rank is turned into how many clubs it is ahead of, so 1st of 32 is worth
+    32 and last is worth 1, and the two are set against each other. A row
+    nobody is ranked on gets no bar rather than a meaningless half.
+    """
+    def standing(cell):
+        try:
+            rank, teams = int(cell.rank), int(cell.teams)
+        except (TypeError, ValueError):
+            return None
+        return (teams - rank + 1) if 1 <= rank <= teams else None
+
+    a, b = standing(left), standing(right)
+    if a is None or b is None or (a + b) == 0:
+        return None
+    return a / (a + b)
 
 
 # Where a designation puts a player in the reading order: a reader opening
