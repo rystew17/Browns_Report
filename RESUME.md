@@ -1004,9 +1004,10 @@ project during deploy. A cloud build takes about 45 seconds.
 
 ## The analysis rewritten as a story (2026-09-17)
 
-The reader's verdict on the old notes: "What is the whole 'Direction of travel'
-shit? ... Tell the story of the games, what is each team good / bad at and how
-do they overlap ... STORY > Random Figures", and "get rid of all the emdashes".
+The reader's verdict on the old notes: the "direction of travel" lines were
+worth nothing, the writing should tell the story of the game (what each team is
+good and bad at, and where those overlap) rather than recite figures, and the
+em dashes had to go.
 
 * **Removed:** the trend notes (last season's first three games against its
   last three: stale, noise, bare EPA), the per-table section notes, the
